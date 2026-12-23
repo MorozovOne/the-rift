@@ -1,0 +1,30 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><link rel="icon" href="data:,"><title>Avatar bench</title><style>body{margin:0;background:#777;overflow:hidden}canvas{display:block}#hud{position:absolute;inset:0}</style></head><body><div id="hud"></div><script type="module">
+// Other players of The Rift on a concrete floor. Every scene is a function of time, so the same step gives the same picture.
+import { createStage } from '/shared/stage.js'
+import { THREE as T, loadSurface } from '/shared/core.js'
+import { loadAvatars } from '/the-rift/avatar.js'
+const S = await createStage({ name: 'avatar', fov: 60, near: .02, far: 1400, seed: 5, post: { ao: true, bloom: true, aa: 'traa', softData: true } }), { scene, camera } = S
+scene.background = new T.Color(.72, .745, .77); scene.fog = new T.Fog(new T.Color(.72, .745, .77), 40, 190)
+const sun = new T.DirectionalLight(0xfff2de, 4.4), q = new T.HemisphereLight(0xdfe8f4, 0xb9ab98, 1.05); sun.position.set(-44, 64, 34); sun.castShadow = true; Object.assign(sun.shadow.camera, { left: -16, right: 16, top: 16, bottom: -16, near: 1, far: 150 }); sun.shadow.mapSize.set(2048, 2048); sun.shadow.normalBias = .05; scene.add(sun, q)
+const c = await loadSurface('concrete_wall_008'); for (const k in c) c[k]?.repeat?.set(60, 60); const floor = new T.Mesh(new T.PlaneGeometry(240, 240).rotateX(-Math.PI / 2), new T.MeshStandardMaterial({ map: c.color, normalMap: c.normal, roughness: .9 })); floor.receiveShadow = true; const wall = new T.Mesh(new T.BoxGeometry(80, 22, 1), new T.MeshStandardMaterial({ color: 0x8b8b88, roughness: .9 })); wall.position.set(0, 11, -75); scene.add(floor, wall)
+const kit = await loadAvatars(S), all = ['Vik', 'Marrow', 'Quiet Storm', 'A very long nickname'].map((name, i) => kit.make({ colour: i, name })), PI = Math.PI
+const s0 = (x, z, o) => ({ at: [x, .85, z], up: [0, 1, 0], v: [0, 0, 0], yaw: PI, pitch: 0, fly: false, ground: true, cast: 0, charge: 0, punch: -1, dash: -1, hit: -1, dead: -1, born: -1, hp: 1 - .2 * Math.min(3, Math.abs(x)), shield: 0, seen: true, ...o })
+// a straight way there and back would show turns, a treadmill shows the gait: the point goes and the camera goes with it
+const run = (x, vx, vz, yaw, o = {}) => t => s0(x + vx * t, vz * t, { v: [vx, 0, vz], yaw, ...o }), fly = (x, y, v, yaw, o = {}) => t => s0(0, 0, { at: [x + v[0] * t, y + v[1] * t, v[2] * t], v, yaw, fly: true, ground: false, ...o }), X = [-2.4, -.8, .8, 2.4], four = f => X.map((x, i) => f(x, i))
+const ACTS = {
+  stand: [four((x, i) => t => s0(x, 0, { yaw: PI + (i - 1.5) * .5 })), 0], back: [four((x, i) => t => s0(x, 0, { yaw: i * .4 - .6 })), 0],
+  run: [four(x => run(x, 0, 6, PI)), 6], walk: [four((x, i) => run(x, 0, 2.6, i % 2 ? 0 : PI)), 2.6], strafe: [[run(-2.4, 4, 0, PI), run(-.8, 4, 0, PI), run(.8, 4, 0, PI * .75), run(2.4, 4, 0, PI * 1.25)], 0, 4],
+  hover: [four((x, i) => fly(x, 1.6, [0, 0, 0], PI + (i - 1.5) * .6)), 0], fly: [four((x, i) => fly(x * 1.3, 2, [0, 0, 14], PI, { cast: i === 1 ? 1 : 0 })), 14], flyside: [four((x, i) => fly(x * 1.5, 1.8 + (i & 1), [16, 0, 0], [-PI / 2, -PI / 2, -PI * .75, PI][i], { cast: i === 1 ? 1 : 0 })), 0, 16],
+  cast: [four((x, i) => t => s0(x, 0, { cast: 1, charge: [0, .5, 1, 1][i], pitch: [0, 0, .7, -.5][i], yaw: PI + .5, shield: i === 0 ? 1 : 0 })), 0],
+  punch: [four((x, i) => t => s0(x, 0, { punch: (t - 1.5 + [.05, .12, .19, .32][i]), yaw: PI + .8 })), 0], jump: [four((x, i) => t => { const u = clamp01(t - 1.4 + i * .18, .7), y = 5 * u - 7.1 * u * u; return s0(x, 3 * t, { at: [x, .85 + Math.max(0, y), 3 * t], v: [0, u > 0 && u < .7 ? 5 - 14.2 * u : 0, 3], ground: !(u > 0 && u < .7), yaw: PI + .6 }) }), 3],
+  hit: [four((x, i) => t => s0(x, 0, { hit: t - 1.5 + [.02, .07, .14, .25][i], yaw: PI + .3 })), 0], die: [four((x, i) => t => s0(x, 0, { dead: t - 1.5 + [.35, .7, 1.0, 1.3][i], yaw: PI + .7 })), 0], born: [four((x, i) => t => s0(x, 0, { born: t - 1.5 + [.1, .25, .4, .55][i] })), 0],
+  dash: [four((x, i) => t => { const u = t - 1.5 + [.05, .12, .22, .4][i]; return s0(x * 1.3, 0, { at: [x * 1.3, .85, u > 0 ? Math.min(u, .3) * 20 - 3 : -3], v: [0, 0, u > 0 && u < .3 ? 20 : 0], dash: u, yaw: PI }) }), 0],
+  ceiling: [four((x, i) => t => { const up = [[0, 1, 0], [1, 0, 0], [0, -1, 0], [0, 0, 1]][i], b = [x * 1.4, 2.4, 0]; return s0(0, 0, { at: b, up, yaw: PI + .4 }) }), 0], far: [four((x, i) => t => s0(x * 7, -57, { yaw: PI + i, ...(i > 1 && { fly: true, ground: false, at: [x * 7, 4, -57] }), v: [0, 0, 0] })), 0], hidden: [four((x, i) => t => s0(x, 0, { seen: i !== 1 })), 0]
+}
+const clamp01 = (u, m) => Math.min(m, Math.max(0, u)); let act = 'stand', t0 = 0, cam = [0, 1.7, 6]; const cost = []
+const place = t => { const [, vz = 0, vx = 0] = ACTS[act], y = act === 'far' ? 1.6 : cam[1]; camera.position.set(cam[0] + vx * t, y, (act === 'far' ? 3 : cam[2]) + vz * t); camera.lookAt(vx * t, act === 'far' ? 3 : 1.15 + (cam[3] ?? 0), vz * t - (act === 'far' ? 57 : 0)); sun.target.position.set(vx * t, 0, vz * t); sun.position.set(vx * t - 44, 64, vz * t + 34); sun.target.updateMatrixWorld() }
+S.onUpdate(dt => { const t = S.time - t0; place(t); const a = performance.now(); all.forEach((p, i) => p.update(S.dt, ACTS[act][0][i](t))); cost.push(performance.now() - a) })
+for (const k in ACTS) S.views[k] = (c = [0, 1.6, 4.3]) => { act = k; t0 = S.time; cam = c; for (const a of all) { a.visible = false; a.visible = true } }
+window.__game.avatar = { all, kit, cost: () => { const v = cost.slice(-200).sort((a, b) => a - b); cost.length = 0; return [v[v.length >> 1], v[v.length * .95 | 0]] } }
+await S.start(); if (!S.manual) { const k = Object.keys(ACTS); let i = 0; S.views.run(); setInterval(() => S.views[k[++i % k.length]](), 4000) }
+</script></body></html>

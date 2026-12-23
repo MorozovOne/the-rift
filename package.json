@@ -1,0 +1,21 @@
+{
+  "name": "the-rift",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "start": "node games/the-rift/server.mjs & vite --config games/vite.config.js --open /the-rift/",
+    "build": "vite build --config games/vite.config.js",
+    "wifi": "npm run build && node games/the-rift/server.mjs --wifi",
+    "test": "node --test \"games/the-rift/test/*.test.mjs\""
+  },
+  "dependencies": {
+    "@dimforge/rapier3d-compat": "0.21.0",
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "playwright-core": "1.66.1",
+    "vite": "8.4.5",
+    "ws": "^8.23.4"
+  }
+}

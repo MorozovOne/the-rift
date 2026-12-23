@@ -1,0 +1,55 @@
+// Short sounds computed from what the thing is: struck bodies ring in their own modes, loose ground is many grains, a shot is crack + body + mechanism.
+// Pure functions: (sampleRate, random) -> Float32Array. Every call gives a new take.
+const TAU = Math.PI * 2, buf = (sr, sec) => new Float32Array(Math.ceil(sr * sec)), between = (r, a, b) => a + (b - a) * r()
+/** One ringing mode (or a click when short), added in place. */
+function ring(o, sr, at, f, amp, decay, phase = 0) { if (f > sr * .45) return; const w = TAU * f / sr, c = 2 * Math.cos(w), k = Math.exp(-1 / (sr * decay)); let s1 = Math.sin(phase), s2 = Math.sin(phase - w), e = amp; for (let i = at * sr | 0; i < o.length && e > 2e-5; i++) { o[i] += s1 * e; const s = c * s1 - s2; s2 = s1; s1 = s; e *= k } }
+/** Filtered noise with an attack and a decay; the band slides from f0 to f1. */
+function hiss(o, sr, r, at, f0, f1, amp, attack, decay, q = .8) { let lo = 0, ba = 0; const n = Math.min(o.length, (at + attack + decay * 7) * sr | 0), d = 1 / q; for (let i = at * sr | 0; i < n; i++) { const t = i / sr - at, e = t < attack ? t / attack : Math.exp(-(t - attack) / decay), f = f1 + (f0 - f1) * Math.exp(-t / (decay * 1.5)), g = 2 * Math.sin(Math.PI * Math.min(f, sr * .16) / sr); const hi = (r() * 2 - 1) - lo - d * ba; ba += g * hi; lo += g * ba; o[i] += ba * e * amp } }
+/** A crowd of tiny contacts under an envelope: gravel, snow, leaves, sand. */
+function crowd(o, sr, r, at, len, count, lo, hi, amp, decay) { for (let i = 0; i < count; i++) { const u = r(), t = at + len * u ** 1.4; ring(o, sr, t, lo * (hi / lo) ** r(), amp * r() ** 2 * (1 - u * .7), decay * between(r, .5, 1.6), r() * TAU) } }
+/** Air and flesh of real recordings: nothing above ~9 kHz comes through at full strength. */
+const soften = (o, k) => { for (let p = 0; p < 2; p++) { let y = 0; for (let i = 0; i < o.length; i++) o[i] = y += (o[i] - y) * k } return o }
+const done = (o, peak = .9) => { let m = 0; for (const v of o) m = Math.max(m, Math.abs(v)); if (m) for (let i = 0; i < o.length; i++) o[i] *= peak / m; const n = Math.min(o.length, 200); for (let i = 0; i < n; i++) o[o.length - 1 - i] *= i / n; return o }
+
+// mode ratios of real shapes: free bar for sticks and rods, plate for sheets, near-harmonic for glass
+const BODY = {
+  wood: { f: 210, m: [1, 2.57, 4.9, 6.8, 9.2, 12.1], d: .055, tilt: 1.1, click: .5, cf: 2400 }, log: { f: 88, m: [1, 2.3, 3.9, 5.7, 8.1], d: .085, tilt: 1.2, click: .7, cf: 1500 },
+  metal: { f: 520, m: [1, 1.52, 2.24, 2.76, 3.9, 5.4, 6.63, 8.93, 11.2], d: .5, tilt: .55, click: .5, cf: 5200 }, sheet: { f: 130, m: [1, 1.34, 1.9, 2.3, 2.95, 3.7, 4.6, 5.8, 7.3, 9.1, 11.7], d: .28, tilt: .4, click: .6, cf: 3400 },
+  glass: { f: 1350, m: [1, 2.32, 4.25, 6.63, 9.38], d: .22, tilt: .5, click: .6, cf: 7800 }, stone: { f: 640, m: [1, 1.7, 2.9, 4.3, 6.2], d: .018, tilt: .7, click: 1.1, cf: 2600 }, clay: { f: 420, m: [1, 1.9, 3.1, 4.7, 6.9], d: .09, tilt: .8, click: .7, cf: 3000 },
+  flesh: { f: 95, m: [1, 1.8, 2.7], d: .03, tilt: 1.6, click: 1, cf: 700 }, coin: { f: 3100, m: [1, 1.68, 2.41, 3.05], d: .16, tilt: .2, click: .25, cf: 9000 } }
+/** Strike a body. size 1 = as in the table, 2 = twice as big (lower, longer). force 0..1 also makes it brighter. */
+export const hit = (kind = 'wood', { size = 1, force = .7 } = {}) => (sr, r) => { const b = BODY[kind], o = buf(sr, Math.min(3, b.d * 9 * size + .12)), f = b.f / size * (kind === 'glass' || kind === 'coin' ? between(r, .95, 1.05) : between(r, .84, 1.18)), spot = between(r, .12, .48); b.m.forEach((m, i) => { const a = Math.abs(Math.sin(Math.PI * (i + 1) * spot)) * m ** -(b.tilt * (1.5 - force * .7)) * between(r, .7, 1.2); ring(o, sr, 0, f * m * between(r, .994, 1.006), a, b.d * size * m ** -.55 * between(r, .8, 1.2)) }); hiss(o, sr, r, 0, b.cf * between(r, .8, 1.25), b.cf * .4, b.click * (.4 + force), .0006, .006 * Math.sqrt(size)); return done(o) }
+/** Packed snow breaks in separate small cracks, almost silence between them; a faint icy touch near 8 kHz. */
+function crunches(o, sr, r, at, len, n, amp) { let t = at; for (let i = 0; i < n; i++) { const a = amp * between(r, .2, 1) ** 1.5, f = 210 * 4 ** r(); for (let k = 0; k < 9; k++) ring(o, sr, t + r() * .005, f * between(r, .8, 3.4), a * .3 * r(), between(r, .0015, .005), r() * TAU); hiss(o, sr, r, t, f * 2.2, f, a * .8, .0006, between(r, .002, .006), .7); hiss(o, sr, r, t, 8200, 7000, a * .05, .0005, .004, 1.2); t += len * between(r, .35, 1.7) / n } }
+const GROUND = {
+  stone: { heel: 150, thud: .5, hiss: [2300, .35, .012], n: 5, lo: 1500, hi: 5200, amp: .14, len: .06, d: .004 }, concrete: { heel: 125, thud: .55, hiss: [1700, .4, .014], n: 9, lo: 1800, hi: 6500, amp: .1, len: .08, d: .003 }, wet: { heel: 118, thud: .5, hiss: [2600, .6, .045], n: 26, lo: 900, hi: 3800, amp: .16, len: .13, d: .006 },
+  wood: { heel: 105, thud: .9, hiss: [900, .3, .01], n: 3, lo: 300, hi: 900, amp: .2, len: .05, d: .02 }, grass: { heel: 85, thud: .4, hiss: [3400, .4, .04], n: 60, lo: 2200, hi: 7800, amp: .1, len: .16, d: .002 }, leaves: { heel: 80, thud: .32, hiss: [4200, .4, .03], n: 130, lo: 1800, hi: 9000, amp: .22, len: .2, d: .0025 },
+  dirt: { heel: 90, thud: .7, hiss: [1100, .5, .03], n: 30, lo: 700, hi: 3200, amp: .12, len: .1, d: .003 }, gravel: { heel: 95, thud: .45, hiss: [2600, .35, .03], n: 110, lo: 1300, hi: 6200, amp: .3, len: .17, d: .0035 }, sand: { heel: 70, thud: .36, hiss: [1500, .7, .07], n: 160, lo: 1400, hi: 5200, amp: .07, len: .2, d: .0012 }, snow: { heel: 92, thud: .05, hiss: [900, .035, .03], n: 26, lo: 500, hi: 2600, amp: .035, len: .24, d: .002, crunch: [4, 8] }, metal: { heel: 180, thud: .6, hiss: [3000, .3, .01], n: 4, lo: 700, hi: 2600, amp: .3, len: .03, d: .09 } }
+/** Footstep: heel, then the sole rolling on, each with the ground's own grains. */
+export const step = (ground = 'stone', { run = false } = {}) => (sr, r) => { const g = GROUND[ground], o = buf(sr, .5), roll = run ? between(r, .035, .06) : between(r, .085, .13), hard = run ? 1.3 : 1; for (const [at, a] of [[.002, 1], [roll, between(r, .4, .65)]]) { ring(o, sr, at, g.heel * between(r, .88, 1.14), g.thud * a * hard, between(r, .016, .028)); hiss(o, sr, r, at, g.hiss[0] * between(r, .8, 1.25), g.hiss[0] * .5, g.hiss[1] * a, .003, g.hiss[2] * between(r, .7, 1.4)); crowd(o, sr, r, at, g.len * between(r, .7, 1.3), g.n * between(r, .6, 1.3) | 0, g.lo, g.hi, g.amp * a * hard, g.d); if (g.crunch) crunches(o, sr, r, at, g.len, between(r, ...g.crunch) | 0, a * hard) } return done(o, .8 * between(r, .8, 1)) }
+/** Gunshot at the muzzle. The place answers through the reverb, so the tail belongs to the street, not to the file. */
+export const shot = ({ size = 1, muffled = false, tail = 1 } = {}) => (sr, r) => {
+  const o = buf(sr, .5 + .75 * tail), t = tail * size, m = muffled ? .25 : 1, f = between(r, .88, 1.14) / size
+  let e = 0; for (let i = 0; i < sr * .004; i++) { e += ((r() * 2 - 1) - e) * .4; o[i] += e * 4 * m * Math.exp(-i / sr / .0009) } // the edge of the blast
+  hiss(o, sr, r, 0, 5200 * f, 3000, 1.5 * m, .0002, .011, .5); hiss(o, sr, r, .001, 4600 * f, 2300, .5 * m, .001, .05 * t + .004, .5) // crack and its tail
+  hiss(o, sr, r, .0004, 1500 * f, 800, 2.3, .0005, .028 * size, .5); hiss(o, sr, r, .003, 1150 * f, 520, .62, .004, .13 * t + .01, .5) // body: the long part of a real shot sits here
+  hiss(o, sr, r, .0008, 380 * f, 170, 1.7, .001, .022 * size, .6); hiss(o, sr, r, .004, 300 * f, 150, .4, .005, .1 * t + .01, .6); ring(o, sr, .0005, 74 * f, .9, .011 * size) // the low end is a push, not a note
+  for (let n = 2 + r() * 4 * tail | 0; n--;) { const at = between(r, .025, .24) * (.5 + t * .5); hiss(o, sr, r, at, between(r, 700, 2400), 500, .5 * Math.exp(-at / .11) * between(r, .4, 1), .002, between(r, .012, .04), .5) } // walls and ground answering one by one
+  soften(o, .55); for (let i = 0; i < o.length; i++) o[i] = Math.tanh(o[i] * 1.25)
+  const j0 = sr * between(r, .026, .04) | 0; hit('metal', { size: between(r, .36, .46), force: .5 })(sr, r).forEach((v, i) => { if (i + j0 < o.length) o[i + j0] += v * .07 * Math.exp(-i / sr / .03) }); return done(o, .95) }
+/** Something passing through air: a blade, a fist, a cape. */
+export const whoosh = ({ len = .28, freq = 900 } = {}) => (sr, r) => { const o = buf(sr, len * 1.4), peak = between(r, .4, .6), f = freq * between(r, .8, 1.25); let lo = 0, ba = 0; for (let i = 0; i < o.length; i++) { const u = i / sr / len, e = Math.exp(-(((u - peak) / .2) ** 2)), g = 2 * Math.sin(Math.PI * f * (.45 + 1.2 * e) / sr), hi = (r() * 2 - 1) - lo - .55 * ba; ba += g * hi; lo += g * ba; o[i] = ba * e } return done(o, .7) }
+/** Water: a slap and the bubbles it leaves, each bubble rising in pitch. */
+export const splash = ({ size = 1 } = {}) => (sr, r) => { const o = buf(sr, .5 + .5 * size); hiss(o, sr, r, 0, 2600 / size, 700, .8, .004, .06 * size); for (let i = 0; i < 14 * size + 4; i++) { const at = .01 + r() ** 1.6 * .4 * size, f = between(r, 420, 2100) / Math.sqrt(size), a = r() * .3, d = between(r, .008, .04); let p = 0; for (let j = at * sr | 0, t = 0; j < o.length && t < d * 6; j++, t += 1 / sr) { p += TAU * f * (1 + t * 5) / sr; o[j] += Math.sin(p) * a * Math.exp(-t / d) * Math.min(1, t * 900) } } return done(o, .8) }
+/** Axe into a trunk: steel edge, fibres tearing, the whole log answering. */
+export const chop = ({ force = 1, thick = 1, steel = 1 } = {}) => (sr, r) => {
+  const o = buf(sr, .75), k = .35 + force * .65, pitch = between(r, .9, 1.12)
+  for (let i = 0; i < sr * .001; i++) o[i] += (r() * 2 - 1) * 1.6 * k * Math.exp(-i / sr / .0003)
+  hiss(o, sr, r, 0, 5600 * pitch, 2600, 1.5 * k, .0002, between(r, .004, .007), .6); hiss(o, sr, r, .0006, 1600 * pitch, 800, 1.1, .0004, .009, .7); hiss(o, sr, r, .002, 700, 300, .5 * thick, .001, .016, .7)
+  crowd(o, sr, r, .002, between(r, .04, .11), 70 * k | 0, 1200, 8500, .4 * k, .0014); for (let n = r() * 4 | 0; n--;) hiss(o, sr, r, between(r, .02, .12), between(r, 1500, 4200), 1200, between(r, .1, .3) * k, .0003, .003, .8) // fibres letting go, some late
+  for (const [f, a, d] of [[1705, .1, .03], [3047, .1, .05], [5145, .06, .06], [5766, .13, .07]]) ring(o, sr, 0, f * pitch * between(r, .985, 1.015), a * steel * between(r, .3, 1.2), d * between(r, .7, 1.3)) // the blade
+  if (thick) { ring(o, sr, .0008, between(r, 112, 140) / Math.sqrt(thick), .2 * thick, .03); hit('log', { size: between(r, .7, 1), force: k })(sr, r).forEach((v, i) => { if (i < o.length) o[i] += v * .22 * thick * Math.exp(-i / sr / .06) }) } soften(o, .55); return done(o, .55 + .4 * force) }
+/** Thunder far away: many cracks of one channel arriving late, the further the duller. */
+export const thunder = ({ far = .6 } = {}) => (sr, r) => { const o = buf(sr, 7), n = 26; for (let i = 0; i < n; i++) { const at = r() ** 1.7 * 3.6; hiss(o, sr, r, at, between(r, 90, 420) * (1.6 - far), 45, between(r, .2, 1) * (1 - at / 6), .01 + .05 * far, between(r, .15, .9)) } return done(o) }
+/** Interface click made by a small real thing, not a beep. */
+export const tick = (kind = 'wood') => hit(kind, { size: .35, force: .35 })

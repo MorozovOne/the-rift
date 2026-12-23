@@ -1,0 +1,97 @@
+// Ancient stone: photographed sandstone laid by world position, carved reliefs drawn in code, sculptures from distance fields.
+import { THREE, rng, clamp, lerp, smooth, noise2, fbm, noiseAt, uTime } from '../shared/core.js'
+import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
+import { texture, vec2, vec3, vec4, float, mix, smoothstep, positionWorld, positionLocal, normalWorldGeometry, normalLocal, abs, normalize, cameraViewMatrix, uv, step, attribute, uniform, normalView, modelWorldMatrix, max } from 'three/tsl'
+export const GLYPHS = ['sun', 'eye', 'wave', 'snake', 'palm', 'scarab', 'bird'], NAMES = { sun: 'Sun', eye: 'Eye', wave: 'Water', snake: 'Serpent', palm: 'Palm', scarab: 'Scarab', bird: 'Ibis' }
+/** Draws a sign in a 100 x 100 box, white on whatever is below. */
+export function glyph(g, k) {
+  g.save(); g.lineCap = g.lineJoin = 'round'; g.lineWidth = 8; const line = (...p) => { g.beginPath(); g.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 2) g.lineTo(p[i], p[i + 1]); g.stroke() }, oval = (x, y, a, b, r = 0, fill = true) => { g.beginPath(); g.ellipse(x, y, a, b, r, 0, 7); fill ? g.fill() : g.stroke() }
+  if (k === 'sun') { oval(50, 50, 19, 19); for (let i = 0; i < 12; i++) { const a = i / 12 * 6.283; g.lineWidth = 6; line(50 + Math.cos(a) * 29, 50 + Math.sin(a) * 29, 50 + Math.cos(a) * 43, 50 + Math.sin(a) * 43) } }
+  if (k === 'eye') { g.beginPath(); g.moveTo(6, 44); g.quadraticCurveTo(46, 8, 92, 44); g.quadraticCurveTo(50, 72, 6, 44); g.stroke(); oval(49, 42, 12, 12); g.beginPath(); g.moveTo(44, 62); g.quadraticCurveTo(46, 84, 30, 92); g.stroke(); g.beginPath(); g.moveTo(58, 61); g.quadraticCurveTo(76, 92, 88, 78); g.quadraticCurveTo(88, 68, 79, 71); g.stroke(); g.beginPath(); g.moveTo(10, 26); g.quadraticCurveTo(48, -6, 90, 26); g.stroke() }
+  if (k === 'wave') for (const y of [24, 50, 76]) line(6, y + 9, 17, y - 9, 28, y + 9, 39, y - 9, 50, y + 9, 61, y - 9, 72, y + 9, 83, y - 9, 94, y + 9)
+  if (k === 'snake') { g.lineWidth = 11; g.beginPath(); g.moveTo(90, 86); g.bezierCurveTo(50, 100, 62, 62, 40, 66); g.bezierCurveTo(4, 74, 8, 88, 22, 88); g.stroke(); g.beginPath(); g.moveTo(42, 67); g.bezierCurveTo(74, 58, 28, 40, 48, 18); g.stroke(); oval(56, 17, 15, 9, .15); g.lineWidth = 4; line(70, 19, 82, 16) }
+  if (k === 'palm') { g.lineWidth = 9; g.beginPath(); g.moveTo(46, 96); g.quadraticCurveTo(56, 66, 50, 36); g.stroke(); g.lineWidth = 8; for (const [x, y, u, v] of [[8, 52, 18, 18], [18, 20, 30, 8], [50, 6, 48, 16], [82, 20, 70, 8], [93, 52, 82, 18]]) { g.beginPath(); g.moveTo(50, 36); g.quadraticCurveTo(u, v, x, y); g.stroke() } oval(42, 44, 5, 6); oval(59, 44, 5, 6) }
+  if (k === 'scarab') { oval(50, 60, 24, 29); oval(50, 25, 15, 10); g.lineWidth = 6; for (const s of [-1, 1]) { line(50 + s * 22, 46, 50 + s * 38, 36, 50 + s * 34, 18); line(50 + s * 24, 60, 50 + s * 44, 60); line(50 + s * 21, 74, 50 + s * 38, 84, 50 + s * 36, 96) } g.globalCompositeOperation = 'destination-out'; g.lineWidth = 4; line(50, 40, 50, 88); g.beginPath(); g.arc(50, 34, 20, .5, 2.64); g.stroke() }
+  if (k === 'bird') { oval(50, 52, 27, 14, -.22); g.lineWidth = 8; g.beginPath(); g.moveTo(72, 44); g.quadraticCurveTo(84, 30, 72, 18); g.stroke(); oval(72, 17, 8, 7); g.lineWidth = 5; g.beginPath(); g.moveTo(79, 16); g.quadraticCurveTo(97, 20, 94, 38); g.stroke(); line(48, 64, 46, 94, 56, 94); line(57, 63, 58, 84, 68, 84); g.lineWidth = 8; line(26, 58, 8, 68) }
+  g.restore()
+}
+/** Turns a drawing (white = proud of the wall) into normal (rg), cavity (b) and shape (a). */
+function carve(c, depth = 3) { const g = c.getContext('2d', { willReadFrequently: true }), W = c.width, H = c.height, s = g.getImageData(0, 0, W, H).data, a = new Float32Array(W * H), b = new Float32Array(W * H), d = new Uint8Array(W * H * 4); for (let i = 0; i < a.length; i++) a[i] = s[i * 4 + 3] / 255 * s[i * 4] / 255
+  const blur = (p, q, r) => { for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { let v = 0; for (let k = -r; k <= r; k++) v += p[y * W + (x + k + W) % W]; q[y * W + x] = v / (2 * r + 1) } for (let x = 0; x < W; x++) { const col = new Float32Array(H); for (let y = 0; y < H; y++) { let v = 0; for (let k = -r; k <= r; k++) v += q[((y + k + H) % H) * W + x]; col[y] = v / (2 * r + 1) } for (let y = 0; y < H; y++) q[y * W + x] = col[y] } }
+  const wide = new Float32Array(W * H); blur(a, b, 2); blur(a, wide, 7); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x, dx = b[y * W + (x + 1) % W] - b[y * W + (x + W - 1) % W], dy = b[((y + 1) % H) * W + x] - b[((y + H - 1) % H) * W + x], e = Math.min(1, Math.abs(wide[i] - b[i]) * 2.4); d[i * 4] = clamp(.5 - dx * depth * .5) * 255; d[i * 4 + 1] = clamp(.5 + dy * depth * .5) * 255; d[i * 4 + 2] = (1 - e * (b[i] < wide[i] ? 1 : .15)) * 255; d[i * 4 + 3] = b[i] * 255 }
+  const t = new THREE.DataTexture(d, W, H); t.flipY = false; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true; return t }
+const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c }
+/** Columns of signs between lines: covers walls. */
+export function wallText(seed = 4) { const c = canvas(1024, 1024), g = c.getContext('2d'), r = rng(seed); g.translate(0, 1024); g.scale(1, -1); g.fillStyle = g.strokeStyle = '#fff'; for (let x = 0; x < 8; x++) { g.fillRect(x * 128, 0, 6, 1024); let y = 14; while (y < 960) { const s = r.range(74, 104); if (y + s > 1016) break; g.save(); g.translate(x * 128 + 8 + (120 - s) / 2, y); g.scale(s / 100, s / 100); if (r() < .16) { g.lineWidth = 7; for (let k = 0; k < 3; k++) { g.beginPath(); g.arc(18 + k * 32, 50, 9, 0, 7); g.fill() } } else glyph(g, GLYPHS[Math.floor(r() * 7)]); g.restore(); y += s + 12 } } return carve(c, 3.4) }
+/** All signs in one row, for buttons and stones: cell k of 7, inside a round frame. */
+export function signRow() { const c = canvas(1792, 256), g = c.getContext('2d'); g.translate(0, 256); g.scale(1, -1); g.fillStyle = g.strokeStyle = '#fff'; GLYPHS.forEach((k, i) => { g.lineWidth = 9; g.beginPath(); g.arc(i * 256 + 128, 128, 116, 0, 7); g.stroke(); g.save(); g.translate(i * 256 + 50, 50); g.scale(1.56, 1.56); glyph(g, k); g.restore() }); return carve(c, 4) }
+// ---- materials
+/** Height of the land under a point, for dust and dirt at the foot of things; set by the land before materials are made. */
+export const land = { at: null }
+export const above = W => land.at ? W.y.sub(land.at(W)) : W.y
+export const boxed = (P, N, scale) => { const a = abs(N), y = step(a.x.max(a.z), a.y), x = step(a.z, a.x).mul(y.oneMinus()), uv = mix(mix(P.xy, P.zy, x), P.xz, y).div(scale); return { uv, lift: t => mix(mix(vec3(t.x, t.y, 0), vec3(0, t.y, t.x), x), vec3(t.x, 0, t.y.negate()), y) } }
+/** s: surface; tint; sand: how much sand lies on ledges; relief: { map, color } uses the mesh uv. local: for things that move. */
+export function stone(s, { scale = 4, tint = [1, 1, 1], sand = 1, relief, paint = 0, local = false, normal = 1, rough = 1, glow, bounce } = {}) {
+  const m = new THREE.MeshStandardNodeMaterial({ metalness: 0 }), P = local ? positionLocal : positionWorld, N = local ? normalLocal : normalWorldGeometry, b = boxed(P, N, scale), W = positionWorld, NW = normalWorldGeometry
+  const t = texture(s.normal, b.uv).xy.mul(2).sub(1).mul(normal), a = texture(s.arm, b.uv), age = noiseAt(b.uv.mul(scale).mul(.031)).r, run = noiseAt(b.uv.mul(scale).mul(vec2(.13, .016))).g
+  let c = texture(s.color, b.uv).rgb.mul(vec3(...tint)).mul(mix(float(.76), float(1.16), age)).mul(mix(float(.8), float(1.06), smoothstep(.25, .6, run))), n = b.lift(t), ao = a.r
+  if (relief) { const q = texture(relief, uv()), worn = smoothstep(.22, .5, noiseAt(uv().mul(.17)).r.add(.12)), h = q.a.mul(worn); n = n.mul(.6).add(b.lift(q.rg.mul(2).sub(1).mul(2.2).mul(worn))); ao = ao.mul(mix(float(1), q.b, worn)); c = c.mul(mix(float(1), q.b.mul(.75).add(.25), worn)); if (paint) { const hue = noiseAt(uv().mul(vec2(.5, .27)).floor().add(.5).mul(.37)).a, col = mix(mix(vec3(.05, .23, .34), vec3(.5, .1, .05), step(.4, hue)), vec3(.62, .38, .07), step(.72, hue)); c = mix(c, col, h.mul(smoothstep(.45, .6, noiseAt(uv().mul(.6)).g)).mul(paint)) } if (glow) m.emissiveNode = glow.mul(q.a) }
+  const dune = vec3(.63, .41, .235), lay = smoothstep(.6, .95, NW.y).mul(smoothstep(.36, .6, noiseAt(W.xz.mul(.16)).r)).add(smoothstep(1.1, .0, above(W).sub(noiseAt(W.xz.mul(.2)).r.mul(1.1))).mul(step(-3, above(W))).mul(.55)).clamp(0, 1).mul(sand)
+  const last = mix(c, dune, lay); if (land.bounce && !glow) m.emissiveNode = last.mul(land.bounce(NW)); m.colorNode = vec4(last, 1); m.roughnessNode = mix(a.g.mul(rough), float(.95), lay).clamp(.08, 1); m.aoNode = ao
+  m.normalNode = local ? normalize(normalView.add(cameraViewMatrix.mul(modelWorldMatrix.mul(vec4(n, 0))).xyz.mul(.9))) : normalize(cameraViewMatrix.mul(vec4(normalize(N.add(n)), 0)).xyz); return m
+}
+// ---- shapes
+const V = (x, y, z) => new THREE.Vector3(x, y, z), clean = g => { const q = g.index ? g.toNonIndexed() : g; for (const k in q.attributes) if (!['position', 'normal', 'uv'].includes(k)) q.deleteAttribute(k); return q }
+/** A block with worn edges; taper < 1 leans the walls in. */
+export function block(w, h, d, { taper = 1, bevel = .07, chip = 0, seed = 1, seg = 1 } = {}) {
+  const g = new THREE.BoxGeometry(w, h, d, Math.max(3, Math.round(w / 2) * seg + 2), Math.max(3, Math.round(h / 2) * seg + 2), Math.max(3, Math.round(d / 2) * seg + 2)), p = g.attributes.position, b = Math.min(bevel, w / 4, h / 4, d / 4), snap = (v, H, n, i) => v
+  for (let i = 0; i < p.count; i++) { let x = p.getX(i), y = p.getY(i), z = p.getZ(i); const ex = w / 2 - Math.abs(x) < 1e-4, ey = h / 2 - Math.abs(y) < 1e-4, ez = d / 2 - Math.abs(z) < 1e-4, e = ex + ey + ez, r = chip ? chip * Math.max(0, noise2(x * .9 + seed * 7, y * .9 + z * .7 + seed)) : 0; if (e > 1) { const k = b * (e === 3 ? .75 : .5) + r; if (ex) x -= Math.sign(x) * k; if (ey) y -= Math.sign(y) * k; if (ez) z -= Math.sign(z) * k } const s = lerp(1, taper, y / h + .5); p.setXYZ(i, x * s, y + h / 2, z * s) }
+  g.computeVertexNormals(); return clean(g)
+}
+export function lathe(points, seg = 28, flutes = 0) { const g = new THREE.LatheGeometry(points.map(q => new THREE.Vector2(...q)), flutes ? flutes * 4 : seg); if (flutes) { const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i), a = Math.atan2(z, x), y = p.getY(i), r = Math.hypot(x, z), on = r > .3 && y > points[0][1] + .9 && y < points.at(-1)[1] - 1.4 ? 1 : 0, k = 1 - .05 * on * (Math.abs(Math.cos(a * flutes / 2)) ** .6); p.setX(i, x * k); p.setZ(i, z * k) } g.computeVertexNormals() } return clean(g) }
+/** Column: base, shaft with drums, lotus capital. broken 0..1 cuts it. */
+export function column(h, r, { broken = 1, seed = 1, plain } = {}) {
+  const R = rng(seed), out = [], H = h * broken, drums = Math.ceil(h / 1.7), pts = [[r * 1.35, 0], [r * 1.38, .28], [r * 1.12, .42], [r * 1.05, .55]]; for (let i = 0; i < drums; i++) { const y = .6 + (h - 2.2) * i / drums, y2 = .6 + (h - 2.2) * (i + 1) / drums, q = r * lerp(1, .84, i / drums), q2 = r * lerp(1, .84, (i + 1) / drums); if (y2 > H && broken < 1) { pts.push([q, y + .03], [q * .98, H], [0.01, H + .15]); break } pts.push([q * .965, y], [q, y + .05], [q2, y2 - .05], [q2 * .965, y2]) }
+  if (broken >= 1) pts.push([r * .88, h - 1.55], [r * .95, h - 1.5], [r * .86, h - 1.4], [r * .98, h - 1.1], [r * 1.34, h - .62], [r * 1.5, h - .5], [r * 1.42, h - .42]); const g = lathe(pts, 26, plain ? 0 : 14); if (broken < 1) { const p = g.attributes.position; for (let i = 0; i < p.count; i++) if (p.getY(i) > H - .02) p.setY(i, p.getY(i) + noise2(p.getX(i) * 2.3 + seed, p.getZ(i) * 2.3) * .75); g.computeVertexNormals() } out.push(g); if (broken >= 1) { const a = block(r * 2.9, .42, r * 2.9, { bevel: .05 }); a.translate(0, h - .42, 0); out.push(a) } return mergeGeometries(out)
+}
+/** Wall with doors, windows and a crumbled top: extruded outline. holes: [x, y, w, h, arch?] */
+export function wall(w, h, t, { ruin = 0, holes = [], seed = 1 } = {}) {
+  const s = new THREE.Shape(), r = rng(seed); s.moveTo(-w / 2, 0); s.lineTo(w / 2, 0); const n = Math.max(2, Math.round(w / .9)); for (let i = n; i >= 0; i--) { const x = -w / 2 + w * i / n, y = h * (1 - ruin * clamp(.45 + noise2(x * .16 + seed * 3.7, seed) * 1.1)); const q = ruin ? Math.round(y / .55) * .55 + r.range(-.07, .07) : h; s.lineTo(x, Math.max(.4, q)); if (ruin && i && r() < .6) s.lineTo(x - w / n * .5, Math.max(.4, q)) }
+  for (const [x, y, a, b, arch] of holes) { const q = new THREE.Path(); q.moveTo(x - a / 2, y); q.lineTo(x + a / 2, y); q.lineTo(x + a / 2, y + b - (arch ? a / 2 : 0)); if (arch) q.absarc(x, y + b - a / 2, a / 2, 0, Math.PI); else q.lineTo(x - a / 2, y + b); q.lineTo(x - a / 2, y); s.holes.push(q) }
+  const g = new THREE.ExtrudeGeometry(s, { depth: t - .12, bevelSize: .06, bevelThickness: .06, bevelSegments: 1, bevelOffset: -.06, curveSegments: 10 }); g.translate(0, 0, -t / 2 + .06); return clean(g)
+}
+export const sheet = (w, h, u = 1, v = 1, u0 = 0, v0 = 0) => { const g = new THREE.PlaneGeometry(w, h), q = g.attributes.uv; for (let i = 0; i < q.count; i++) q.setXY(i, u0 + q.getX(i) * u, v0 + q.getY(i) * v); return clean(g) }
+// ---- sculpture: smooth union of simple bodies, meshed by surface nets
+export const smin = (a, b, k) => { const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - h * h * k * .25 }
+export const ell = (x, y, z, a, b, c, d, e, f) => { const X = (x - a) / d, Y = (y - b) / e, Z = (z - c) / f, k = Math.sqrt(X * X + Y * Y + Z * Z); return (k - 1) * Math.min(d, e, f) }
+export const cap = (x, y, z, a, b, c, d, e, f, r, r2 = r) => { const X = d - a, Y = e - b, Z = f - c, t = clamp(((x - a) * X + (y - b) * Y + (z - c) * Z) / (X * X + Y * Y + Z * Z)); return Math.hypot(x - a - X * t, y - b - Y * t, z - c - Z * t) - lerp(r, r2, t) }
+export const box = (x, y, z, a, b, c, d, e, f, r = .1) => { const X = Math.abs(x - a) - d + r, Y = Math.abs(y - b) - e + r, Z = Math.abs(z - c) - f + r; return Math.hypot(Math.max(X, 0), Math.max(Y, 0), Math.max(Z, 0)) + Math.min(Math.max(X, Y, Z), 0) - r }
+export function sculpt(f, [x0, y0, z0, x1, y1, z1], s) {
+  const nx = Math.ceil((x1 - x0) / s) + 1, ny = Math.ceil((y1 - y0) / s) + 1, nz = Math.ceil((z1 - z0) / s) + 1, d = new Float32Array(nx * ny * nz), id = new Int32Array(nx * ny * nz).fill(-1), at = (i, j, k) => (k * ny + j) * nx + i, pos = [], idx = []
+  for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) d[at(i, j, k)] = f(x0 + i * s, y0 + j * s, z0 + k * s)
+  for (let k = 0; k < nz - 1; k++) for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) { let n = 0, X = 0, Y = 0, Z = 0, m = 0; const v = []; for (let c = 0; c < 8; c++) { v[c] = d[at(i + (c & 1), j + (c >> 1 & 1), k + (c >> 2))]; if (v[c] < 0) m++ } if (!m || m === 8) continue; for (let c = 0; c < 8; c++) for (const b of [1, 2, 4]) if (!(c & b) && (v[c] < 0) !== (v[c | b] < 0)) { const t = v[c] / (v[c] - v[c | b]); X += (c & 1) + (b === 1 ? t : 0); Y += (c >> 1 & 1) + (b === 2 ? t : 0); Z += (c >> 2) + (b === 4 ? t : 0); n++ } id[at(i, j, k)] = pos.length / 3; pos.push(x0 + (i + X / n) * s, y0 + (j + Y / n) * s, z0 + (k + Z / n) * s) }
+  const quad = (a, b, c, e, flip) => { if (a < 0 || b < 0 || c < 0 || e < 0) return; flip ? idx.push(a, c, b, b, c, e) : idx.push(a, b, c, b, e, c) }
+  for (let k = 1; k < nz - 1; k++) for (let j = 1; j < ny - 1; j++) for (let i = 1; i < nx - 1; i++) { const q = d[at(i, j, k)] < 0; if (q !== d[at(i + 1, j, k)] < 0) quad(id[at(i, j - 1, k - 1)], id[at(i, j, k - 1)], id[at(i, j - 1, k)], id[at(i, j, k)], !q); if (q !== d[at(i, j + 1, k)] < 0) quad(id[at(i - 1, j, k - 1)], id[at(i, j, k - 1)], id[at(i - 1, j, k)], id[at(i, j, k)], q); if (q !== d[at(i, j, k + 1)] < 0) quad(id[at(i - 1, j - 1, k)], id[at(i, j - 1, k)], id[at(i - 1, j, k)], id[at(i, j, k)], !q) }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); return g
+}
+/** Collects pieces by material, place and importance, then makes few big meshes. tier 0: always there; 1: doors, beams, lattices, gone at 100 m; 2: small things, gone at 50 m, no shadow. */
+export class Builder {
+  constructor(token) { this.m = [new Map(), new Map(), new Map()]; this.solids = []; this.tier = 0; this.o = [0, 0, 0]; this.parts = []; this.token = token }
+  /** Everything made inside fn is moved by x, y, z. */
+  at(x, y, z, fn) { const o = this.o; this.o = [o[0] + x, o[1] + y, o[2] + z]; const r = fn(); this.o = o; return r }
+  fine(t, fn) { const o = this.tier; this.tier = t; const r = fn(); this.tier = o; return r }
+  add(mat, g, x = 0, y = 0, z = 0, ry = 0, rx = 0, rz = 0, s = 1) {
+    x += this.o[0]; y += this.o[1]; z += this.o[2]; g = g.index ? g.toNonIndexed() : g.clone(); if (mat.token !== undefined) { this.token.dab(g, mat.token); mat = this.token.mat } if (!g.attributes.uv) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2)); for (const k in g.attributes) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k)
+    g.applyMatrix4(new THREE.Matrix4().compose(V(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz, 'YXZ')), V(s, s, s))); const t = this.tier, q = [64, 48, 32][t], c = Math.floor((x + 1000) / q) + '|' + Math.floor((z + 1000) / q), M = this.m[t]; if (!M.has(mat)) M.set(mat, new Map()); const w = M.get(mat); w.has(c) ? w.get(c).push(g) : w.set(c, [g]); return this
+  }
+  /** Something to bump into. Box: half sizes and turn; y0..y1. */
+  box(x, z, hx, hz, y0, y1, ry = 0) { const s = { x: x + this.o[0], z: z + this.o[2], hx, hz, y0: y0 + this.o[1], y1: y1 + this.o[1], c: Math.cos(ry), s: Math.sin(ry), R: Math.hypot(hx, hz) }; this.solids.push(s); return s }
+  cyl(x, z, r, y0, y1) { const s = { x: x + this.o[0], z: z + this.o[2], r, y0: y0 + this.o[1], y1: y1 + this.o[1], R: r }; this.solids.push(s); return s }
+  finish(scene) {
+    this.m.forEach((M, t) => { for (const [mat, all] of M) { let n = 0; for (const L of all.values()) for (const g of L) n += g.attributes.position.count / 3; const cells = !t && n < 14000 ? new Map([['all', [...all.values()].flat()]]) : all; for (const L of cells.values()) { const g = mergeGeometries(L); if (!g) continue; g.computeBoundingSphere(); const m = new THREE.Mesh(g, mat); m.castShadow = t < 2 && !mat.userData.flat; m.receiveShadow = true; m.matrixAutoUpdate = false; scene.add(m); if (t) this.parts.push({ m, far: [0, 100, 50][t], cast: t < 2, c: g.boundingSphere.center, r: g.boundingSphere.radius }) } } }); this.m = [new Map(), new Map(), new Map()]
+  }
+  /** Shows only what is near enough to matter. */
+  cull(p) { for (const q of this.parts) { const d = q.c.distanceTo(p) - q.r; q.m.visible = d < q.far; if (q.cast) q.m.castShadow = d < (q.shade ?? 38) } }
+}
+/** Splits a list of placed things [x, y, z, ...] into neighbourhoods, so that whole groups out of sight cost nothing. */
+export const near = (L, size = 48) => { const m = new Map(); for (const q of L) { const k = Math.floor((q[0] + 24) / size) + ',' + Math.floor(q[2] / size); m.has(k) ? m.get(k).push(q) : m.set(k, [q]) } return [...m.values()] }
