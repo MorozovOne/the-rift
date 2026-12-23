@@ -4,8 +4,8 @@ import * as T from 'three/webgpu'
 import { mrt, positionGeometry, normalWorld, positionWorld, cameraPosition, uniform, vec3, vec4, vec2, abs, fract, max, min, pow, dot as dotN, normalize, smoothstep, time } from 'three/tsl'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { box, rock } from './hull.js'
-export const ARTS = ['Mirror', 'Swap', 'Phantom', 'Armour', 'Hands', 'Swords', 'Giant']
-export const ARTTINT = [[.55, .95, 1], [.4, 1, .8], [.72, .7, 1], [.86, .72, .52], [.9, .6, .36], [1, .9, .62], [1, .5, .2]]
+export const ARTS = ['Mirror', 'Swap', 'Phantom', 'Armour', 'Hands', 'Swords', 'Giant', 'Lightning', 'Comet', 'Tornado']
+export const ARTTINT = [[.55, .95, 1], [.4, 1, .8], [.72, .7, 1], [.86, .72, .52], [.9, .6, .36], [1, .9, .62], [1, .5, .2], [.45, .72, 1], [1, .42, .14], [.62, .86, .8]]
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), r = (a = -1, b = 1) => a + (b - a) * Math.random(), ease = x => 1 - (1 - clamp(x)) ** 3, plus = (a, b, k = 1) => a.map((x, i) => x + b[i] * k), minus = (a, b) => a.map((x, i) => x - b[i]), size = a => Math.hypot(...a), dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], any = (k = 1) => { const a = [r(), r(), r()], l = size(a) || 1; return a.map(x => x / l * k) }, unit = a => { const l = size(a) || 1; return a.map(x => x / l) }
 const V = new T.Vector3(), Q = new T.Quaternion(), X = new T.Matrix4(), node = (p, x = 0, y = 0, z = 0) => { const o = new T.Object3D(); o.position.set(x, y, z); p?.add(o); return o }
 /** A sword along +y, the point up. */
@@ -20,7 +20,7 @@ function giantRig() {
 }
 
 export function arts(C) {
-  const { A } = C; let mirror = null, armour = null, giant = null, hands = [], swords = [], fan = null, shell = null
+  const { A } = C; let mirror = null, armour = null, giant = null, hands = [], swords = [], fan = null, shell = null, comet = null, storm = null
   const real = () => !C.M.mirror, sparks = (at, n, v, c, s = .02) => { for (let i = 0; i < n; i++) C.show.sparks.emit(at, any(v * Math.random()), r(.3, .9), c, s) }, dust = (at, n, v, s = .8) => { for (let i = 0; i < n; i++) C.show.dust.emit(plus(at, any(.6)), [r() * v, r(.2, v * .6), r() * v], r(1.4, 3), [.66, .62, .57], r(.5, 1) * s) }
   const ground = at => { const u = C.up(), h = C.cast(plus(at, u, 1.2), u.map(x => -x), 60, true); return h ? h.at : at }, flat = () => { const u = C.up(), d = C.dirOf(), v = plus(d, u, -dot(d, u)); return size(v) > .05 ? unit(v) : C.sides(u)[0] }
   /** Things of these spells stand in nobody's way and are not a part of the past. */
@@ -86,6 +86,38 @@ export function arts(C) {
   }
   function crumble() { const g = giant; giant = null; if (!g) return; A.crash?.(g.at); C.quake(g.at, .8); dust(plus(g.at, [0, 3, 0]), 40, 5, 1.6); g.list?.forEach((p, i) => { loose(p, any(3)); if (i % 3 === 0) C.after(2.2, () => { if (!p.gone) C.vanish(p, 2.5, 'ash') }) }) }
 
+  // ---- lightning: a mark on the ground, then the strike ----
+  function strike(at, wait, k = 1) {
+    const u = C.up(), [x, y] = C.sides(u); C.ring(at, u, 2.2 * k, -3, 22, .3); C.after(wait, () => {
+      let p = plus(at, u, 34); const n = 17; for (let i = 1; i <= n; i++) { const q = plus(plus(plus(at, u, 34 * (1 - i / n)), x, i === n ? 0 : r(-1.3, 1.3)), y, i === n ? 0 : r(-1.3, 1.3)), d = minus(q, p); for (let j = 0; j < 9; j++) C.show.sparks.emit(plus(p, d, j / 9), any(.25), r(.12, .34), j % 3 ? [5, 9, 16] : [14, 15, 18], .05 * k); if (i % 4 === 2) { let b = q; const e = any(1.6); for (let j = 0; j < 12; j++) { b = plus(plus(b, e, .3), any(.22)); C.show.sparks.emit(b, any(.2), .2, [4, 7, 14], .025) } } p = q }
+      sparks(plus(at, u, .2), 46, 11, [6, 9, 15], .02); C.explode(plus(at, u, .3), .7 * k, false); C.scar(at, 1.8 * k, { burn: 1, heat: 1.2 }); C.ring(at, u, .5, 11, 26, .4); C.zone(plus(at, u, .9), 2.5 * k, 40 * k, 7); C.quake(at, .5 * k); A.thunder?.(at, k); if (real()) { C.M.blast(plus(at, u, .2), 1.4 * k, 11); C.M.settle() } })
+  }
+  function thunderstorm() { const at = ground(aimAt(80)), u = C.up(), [x, y] = C.sides(u), s0 = C.seed(), q = k => { const v = Math.sin(s0 * 91.7 + k * 78.233) * 43758.5453; return v - Math.floor(v) }; A.riser?.(); for (let i = 0; i < 6; i++) { const a = q(i) * 6.283, l = i ? 2 + q(i + 20) * 5 : 0; strike(ground(plus(plus(plus(at, x, Math.cos(a) * l), y, Math.sin(a) * l), u, 4)), .5 + i * .24, .85) } }
+
+  // ---- the comet: everybody sees where it will fall, and has three seconds to run ----
+  const FALLS = 3.1, WIDE = 11
+  function call() { const at = ground(aimAt(90)), u = C.up(), [x] = C.sides(u), from = plus(plus(at, u, 95), x, 52); let n = 11; const rand = () => (n = n * 16807 % 2147483647) / 2147483647; comet = { at, u, from, t: 0, next: 0, who: C.M.who, p: real() ? made(rock(2.3, rand, 10), from, [0, 0, 0, 1], { look: 'stone', strength: 3 }) : null }; A.atomRise?.(false); A.fall_?.(at); if (C.local) C.word('Comet', 1.6) }
+  function falling(dt) {
+    const c = comet, { M, show } = C, k = clamp(c.t / FALLS), [x, y] = C.sides(c.u); c.t += dt; const q = k * k * (1.6 - .6 * k), at = c.from.map((v, i) => v + (c.at[i] - v) * q), back = unit(minus(c.from, c.at))
+    if (c.p && !c.p.gone) { Q.setFromAxisAngle(V.set(.6, .7, .39).normalize(), c.t * 3); M.place(c.p, at, Q.toArray()); c.p.past.length = 1 } for (let i = 0; i < 12; i++) { const a = plus(plus(at, any(1.9)), back, r(0, 5)); show.fire.emit(a, plus(any(2), back, 6), r(.35, .9), [1, 1, 1], r(1.1, 2.6)); show.sparks.emit(a, plus(any(6), back, 14), r(.4, 1.1), [12, 4, .7], r(.03, .08)) } if (Math.random() < .7) show.dust.emit(plus(at, back, 6), any(1), 2.4, [.3, .26, .24], 2.6)
+    for (let i = 0; i < 5; i++) { const a = r(0, 6.283), e = plus(plus(c.at, x, Math.cos(a) * WIDE), y, Math.sin(a) * WIDE); show.sparks.emit(plus(e, c.u, .15), c.u.map(v => v * r(1, 4)), r(.4, .9), [10, 3, .5], .03) } if ((c.next -= dt) < 0) { c.next = .5 - k * .3; C.ring(c.at, c.u, WIDE, -WIDE * 1.6, 40, .5) } C.tremble(.1 + k * .5, c.at); if (k < 1) return
+    comet = null; away(c.p); const g = plus(c.at, c.u, 1); C.explode(g, 4.4); A.crash?.(c.at); A.boom?.(c.at); C.quake(c.at, 1.8); C.scar(c.at, 10, { burn: 1, heat: 1.8 }); for (let i = 0; i < 5; i++) C.ring(c.at, c.u, 1 + i, 14 + i * 7, 50, 1.4); for (let i = 0; i < 260; i++) show.sparks.emit(g, plus(any(r(6, 26)), c.u, r(2, 12)), r(.6, 2), [11, 4, .8], r(.02, .07)); dust(c.at, 40, 9, 2.4)
+    C.zone(g, WIDE, d => 125 * clamp(1.2 - d / WIDE, .3), 18, { through: true }); if (real()) { M.blast(g, 5.5, 24); M.blast(plus(c.at, c.u, 4.5), 4, 17); M.settle() }
+  }
+
+  // ---- the tornado: it walks to who is nearest, lifts what lies loose and tears a little off the houses ----
+  function whirl() { const f = flat(), at = ground(plus(C.me.at, f, 7)); storm = { at, f, t: 0, hurt: .4, tear: .3, took: 0, roar: 0, a: 0, who: C.M.who }; if (C.local) C.word('Tornado', 1.6); A.riser?.(); C.ring(at, C.up(), 2, 9, 36, .8) }
+  function spinning(dt) {
+    const w = storm, { M, show } = C, u = C.up(); w.t += dt; const k = ease(w.t / .9) * clamp((10 - w.t) / .8), foe = C.foes().filter(q => size(minus(q, w.at)) < 70).sort((a, b) => size(minus(a, w.at)) - size(minus(b, w.at)))[0], to = foe && minus(foe, w.at); if (to) { const d = unit(plus(to, u, -dot(to, u))), e = Math.min(1, dt * 1.5); w.f = unit(w.f.map((x, i) => x * (1 - e) + d[i] * e)) } if (!to || size(to) > 1.5) w.at = plus(w.at, w.f, dt * 5.6); { const g = ground(plus(w.at, u, 1.5)), rise = dot(minus(g, w.at), u); w.at = plus(w.at, u, Math.max(-1, Math.min(1, rise)) * Math.min(1, dt * 4)) } w.a += dt * 7
+    const [x, y] = C.sides(u); for (let i = 0; i < 30; i++) { const h = r(0, 1) ** 1.3 * 21 * k, R = (.7 + h * .27) * r(.8, 1.15), a = w.a + r(0, 6.283), c = Math.cos(a), s = Math.sin(a), sway = Math.sin(w.t * 1.7 + h * .22) * h * .07, p = plus(plus(plus(w.at, x, c * R + sway), y, s * R), u, h), v = plus(plus(x.map(q => -q * s * (9 + h * .5)), y, c * (9 + h * .5)), u, 5); if (i % 3) show.dust.emit(p, v, r(.35, .8), i % 2 ? [.52, .50, .47] : [.36, .36, .38], .7 + h * .07); else show.chips.emit(p, v, r(.4, .9), [.4, .37, .33], r(.03, .11)); if (i % 10 === 0) show.sparks.emit(p, v, .5, [2, 6, 5], .02) }
+    if ((w.roar -= dt) < 0) { w.roar = .55; A.roar?.(w.at) } C.tremble(.25 * k, w.at); if ((w.hurt -= dt) < 0) { w.hurt = .4; C.zone(plus(w.at, u, 2.4), 4.4, 13, 0, {}) }
+    if (!C.local) { const me = C.self, d = minus(me.at, w.at), h = dot(d, u), o = plus(d, u, -h), l = size(o) || 1; if (l < 8 && h > -2 && h < 16) { const e = (1 - l / 8) * k, side = [u[1] * o[2] - u[2] * o[1], u[2] * o[0] - u[0] * o[2], u[0] * o[1] - u[1] * o[0]]; me.v = plus(plus(plus(me.v, u, dt * 46 * e), side, dt * 50 * e / l), o, -dt * 22 * e / l); if (e > .3) me.ground = false } }
+    if (real()) {
+      for (const p of M.pieces) { if (!M.live(p) || p.vol > 12) continue; const d = minus(p.at, w.at), h = dot(d, u), o = plus(d, u, -h), l = size(o) || 1; if (l > 11 || h > 22 || h < -2) continue; const e = (1 - l / 11) * k, v = M.vels(p)[0], side = [u[1] * o[2] - u[2] * o[1], u[2] * o[0] - u[0] * o[2], u[0] * o[1] - u[1] * o[0]], want = plus(plus(side.map(q => q / l * 13), u, 7 - h * .3), o, (1.5 + h * .25 - l) * 1.2 / l), b = Math.min(1, dt * 5 * e); M.push(p, v.map((q, i) => q + (want[i] - q) * b)) }
+      if ((w.tear -= dt) < 0 && w.took < 40) { w.tear = .22; const p = [...M.pieces].filter(p => p.fixed && !p.anchor && !p.floor && !p.city && p.kind !== 'core' && !p.held && size(minus(p.at, plus(w.at, u, 3))) < 4.5 + p.size * .5).sort((a, b) => a.vol - b.vol)[0]; if (p) { w.took++; if (p.vol > .6 && M.pieces.size < M.limit - 20) M.break(p, plus(w.at, u, 2), { count: 6, force: 3 }); if (!p.gone) M.free(p); M.settle() } } }
+    if (w.t > 10) storm = null
+  }
+
   const Y = {
     get busy() { return !!fan }, state: { get mirror() { return !!mirror }, get armour() { return !!armour }, get giant() { return !!giant } }, get counts() { return { hands: hands.length, swords: swords.length, armour: armour?.list.length ?? 0 } },
     init(scene) { const k = uniform(0), hit = uniform(0), p = positionGeometry, near = smoothstep(.5, 1.5, vec2(p.x, p.y).length()), q = p.xy.mul(2.6), hex = v => { const a = abs(fract(v).sub(.5)); return a }, e = max(hex(vec2(q.x, q.y.add(q.x.mul(.5)))).x, max(hex(vec2(q.y.sub(q.x.mul(.5)), 0)).x, hex(vec2(q.y.add(q.x.mul(.5)), 0)).x)), rim = abs(dotN(normalWorld, normalize(cameraPosition.sub(positionWorld)))).oneMinus(), m = new T.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false, side: T.DoubleSide, blending: T.AdditiveBlending }); m.colorNode = vec3(.5, 1.5, 2).mul(pow(rim, 2).mul(.5).add(smoothstep(.47, .5, e).mul(near.mul(.13).add(.015)).mul(hit.mul(3).add(1))).add(hit.mul(.35)).add(pow(fract(p.y.sub(time.mul(.9))), 9).mul(.08))); m.opacityNode = k.mul(min(1, 1)); m.mrtNode = mrt({ normal: vec4(0), velocity: vec4(0) }); m.userData.mask = 'reactive'; { const s = swordOf(); s.visible = false; scene.add(s) } /* never shown: with it the steel is ready */ shell = new T.Mesh(new T.SphereGeometry(2.1, 40, 20, Math.PI * 1.15, Math.PI * .7, Math.PI * .28, Math.PI * .44), m); shell.userData = { k, hit }; shell.frustumCulled = false; shell.visible = false; shell.renderOrder = 7; scene.add(shell) },
@@ -98,13 +130,16 @@ export function arts(C) {
       else if (i === 4) { if (cl & 1) { const at = ground(aimAt(42)); raise(at, unit(minus(plus(C.me.at, C.up(), -dot(minus(C.me.at, at), C.up())), at)), false) } else if (cl & 2) { const f = flat(); raise(ground(plus(C.me.at, f, 2.9)), f, true) } }
       else if (i === 5) { if (cl & 1 && !fan) fan = { t: 0, next: 0, list: [] }; else if (cl & 2) rain(); if (fan) fanOut(dt, L) }
       else if (i === 6) { if (cl & 1 && !giant) wake() }
+      else if (i === 7) { if (cl & 1) strike(ground(aimAt(80)), .28); else if (cl & 2) thunderstorm() }
+      else if (i === 8) { if (cl & 1 && !comet) call() }
+      else if (i === 9) { if (cl & 1 && !storm) whirl() }
     },
-    update(dt) { if (!shell || C.M.back || C.M.still || !dt) return; const was = C.M.who; if (mirror) reflecting(dt); if (armour) dress(dt); hands = hands.filter(h => { C.M.who = h.who; return grow(h, dt) }); swords = swords.filter(b => flyBlade(b, dt)); if (giant) { C.M.who = giant.who; stride(dt) } C.M.who = was },
+    update(dt) { if (!shell || C.M.back || C.M.still || !dt) return; const was = C.M.who; if (mirror) reflecting(dt); if (armour) dress(dt); hands = hands.filter(h => { C.M.who = h.who; return grow(h, dt) }); swords = swords.filter(b => flyBlade(b, dt)); if (giant) { C.M.who = giant.who; stride(dt) } if (comet) { C.M.who = comet.who; falling(dt) } if (storm) { C.M.who = storm.who; spinning(dt) } C.M.who = was },
     /** The one who wears all this is down. */
     fall() { mirror = null; if (shell) shell.visible = false; undress(); for (const b of fan?.list ?? []) sheathe(b); fan = null }, glint(at) { shell.userData.hit.value = 1; sparks(at ?? C.eye(), 20, 7, [3, 8, 10]) },
     /** Time runs back, a new city, death: nothing of these spells stays in the air. */
-    back() { mirror = null; if (shell) shell.visible = false; undress(); for (const h of hands) h.list?.forEach(away); for (const b of [...swords, ...(fan?.list ?? [])]) sheathe(b); giant?.list?.forEach(away); hands = []; swords = []; fan = giant = null },
-    forget() { for (const b of [...swords, ...(fan?.list ?? [])]) sheathe(b); mirror = armour = fan = giant = null; hands = []; swords = []; if (shell) shell.visible = false }
+    back() { mirror = null; if (shell) shell.visible = false; undress(); for (const h of hands) h.list?.forEach(away); for (const b of [...swords, ...(fan?.list ?? [])]) sheathe(b); giant?.list?.forEach(away); away(comet?.p); hands = []; swords = []; fan = giant = comet = storm = null },
+    forget() { for (const b of [...swords, ...(fan?.list ?? [])]) sheathe(b); mirror = armour = fan = giant = comet = storm = null; hands = []; swords = []; if (shell) shell.visible = false }
   }
   function swap() {
     const a = [...C.me.at], done = C.swap?.(C.dirOf()); if (done === 'skip') return; if (done) { flashOf(a); flashOf(done); return } const h = C.aimed(), p = h?.p; if (!p || p.floor || p.anchor || p.kind === 'core' || p.vol > 14 || p.held) { C.say('Look at a player or a stone.', 3); return } const { M } = C, b = [...p.at]; if (p.fixed) { M.free(p); M.settle() } M.place(p, a, p.rot); M.push(p, [0, 0, 0]); p.taken = true; C.swapStone?.(p, a); if (C.local) C.leap(plus(b, C.up(), Math.max(0, .9 - p.size * .5))); flashOf(a); flashOf(b)

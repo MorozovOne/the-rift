@@ -5,8 +5,8 @@ import { STUN } from './net.js'
 export const MODES = ['off', 'hold', 'open']
 /** As in life: the farther, the quieter and duller, a wall between muffles, and nobody is heard across the whole city. But words must be understood over a fight: full voice up to 8 m, about half at 20, a quarter at 50. → loudness 0…1, brightness in Hz */
 export const FAR = 120, heard = (d, wall = false) => { const k = Math.max(0, 1 - Math.max(0, d - FAR * .5) / (FAR * .5)); return { gain: Math.min(1, 8 / Math.max(8, d)) ** .75 * k * k * (3 - 2 * k) * (wall ? .7 : 1), low: (16000 * Math.exp(-d / 40) + 2200) * (wall ? .5 : 1) } }
-/** The way round: 40 ms of sound in one packet, at 48 kHz; how long it waits so that the next one is in time; how much may gather before some is left out. */
-const RATE = 48000, STEP = 1920, HUSH = .003, WAIT = .14, MOST = .6, OPUS = { codec: 'opus', sampleRate: RATE, numberOfChannels: 1 }
+/** The way round: 20 ms of sound in one packet, at 48 kHz; how long it waits so that the next one is in time (it starts with the least, grows when packets come late, and shrinks again); how much may gather before some is left out. */
+const RATE = 48000, STEP = 960, HUSH = .003, WAIT = [.045, .2], MOST = .3, OPUS = { codec: 'opus', sampleRate: RATE, numberOfChannels: 1 }
 const TAP = `registerProcessor('tap', class extends AudioWorkletProcessor { constructor() { super(); this.o = new Float32Array(${STEP}); this.n = 0; this.at = 0; this.last = 0 } process([[a]]) { if (a) { const s = sampleRate / ${RATE}; while (this.at < a.length) { const i = Math.floor(this.at), f = this.at - i, x = i ? a[i - 1] : this.last; this.o[this.n++] = x + (a[i] - x) * f; if (this.n === ${STEP}) { this.port.postMessage(this.o.slice()); this.n = 0 } this.at += s } this.at -= a.length; this.last = a[a.length - 1] } return true } })`
 const pack = b => btoa(String.fromCharCode(...b)), unpack = s => Uint8Array.from(atob(s), c => c.charCodeAt(0))
 /** Without a coder in the browser: every third sample in one byte, as in a telephone. */
@@ -19,8 +19,8 @@ export class Voice {
   enter(id) { this.id = id }
   meet(id) { if (this.peers.has(id) || typeof RTCPeerConnection === 'undefined') return; this.peers.set(id, this.link(id)) }
   link(id) {
-    const pc = new RTCPeerConnection({ iceServers: STUN ? [{ urls: STUN }] : [] }), p = { pc, early: [], level: 0, gain: null, tries: 0 }; pc.onicecandidate = e => { if (e.candidate) this.say({ k: 'rtc', ice: e.candidate.toJSON() }, id) }
-    pc.ontrack = e => { const c = this.wake(), s = new MediaStream([e.track]); p.el = new Audio(); p.el.srcObject = s; p.el.muted = true; p.el.play().catch(() => { }) /* Chrome feeds the graph only while an element holds the stream */; c.createMediaStreamSource(s).connect(this.chain(id, p)) }
+    const pc = new RTCPeerConnection({ iceServers: STUN ? [{ urls: STUN }] : [], bundlePolicy: 'max-bundle' }), p = { pc, early: [], level: 0, gain: null, tries: 0 }; pc.onicecandidate = e => { if (e.candidate) this.say({ k: 'rtc', ice: e.candidate.toJSON() }, id) }
+    pc.ontrack = e => { try { e.receiver.jitterBufferTarget = 20 } catch { /* an older browser waits as it likes */ } const c = this.wake(), s = new MediaStream([e.track]); p.el = new Audio(); p.el.srcObject = s; p.el.muted = true; p.el.play().catch(() => { }) /* Chrome feeds the graph only while an element holds the stream */; c.createMediaStreamSource(s).connect(this.chain(id, p)) }
     pc.onconnectionstatechange = () => { if (pc.connectionState === 'failed' && this.id < id && p.tries++ < 3) { pc.restartIce(); this.offer(id, p) } }
     // the smaller number calls, the other answers: two calls can never cross
     if (this.id < id) { const t = pc.addTransceiver('audio', { direction: 'sendrecv' }); p.out = t.sender; p.out.replaceTrack(this.track); this.offer(id, p) } return p
@@ -38,9 +38,9 @@ export class Voice {
     const n = new AudioWorkletNode(c, 'tap', { numberOfInputs: 1, numberOfOutputs: 1, channelCount: 1, channelCountMode: 'explicit' }), none = c.createGain(); none.gain.value = 0; from.connect(n).connect(none).connect(c.destination) /* without a way to the end it would not run */; this.self.tap = n; n.port.onmessage = e => { if (this.self?.tap === n) this.packet(e.data) }
   }
   packet(f) {
-    let s = 0; for (const x of f) s += x * x; this.quietFor = Math.sqrt(s / f.length) > HUSH ? 0 : this.quietFor + 1; if (!this.track?.enabled || this.quietFor > 12) return; if (!this.far().length) return
+    let s = 0; for (const x of f) s += x * x; this.quietFor = Math.sqrt(s / f.length) > HUSH ? 0 : this.quietFor + 1; if (!this.track?.enabled || this.quietFor > 24) return; if (!this.far().length) return
     if (this.coder === undefined && globalThis.AudioEncoder) { this.coder = null; const E = new AudioEncoder({ output: k => { const b = new Uint8Array(k.byteLength); k.copyTo(b); this.send(1, b) }, error: () => { this.coder = null } }); try { E.configure({ ...OPUS, bitrate: 28000 }); this.coder = E; this.time = 0 } catch { /* the simple way */ } }
-    if (!this.coder) return this.send(0, small(f)); if (this.coder.encodeQueueSize > 8) return; const d = new AudioData({ format: 'f32', sampleRate: RATE, numberOfFrames: f.length, numberOfChannels: 1, timestamp: this.time, data: f }); this.time += f.length / RATE * 1e6; try { this.coder.encode(d) } catch { this.coder = null } d.close()
+    if (!this.coder) return this.send(0, small(f)); if (this.coder.encodeQueueSize > 12) return; const d = new AudioData({ format: 'f32', sampleRate: RATE, numberOfFrames: f.length, numberOfChannels: 1, timestamp: this.time, data: f }); this.time += f.length / RATE * 1e6; try { this.coder.encode(d) } catch { this.coder = null } d.close()
   }
   send(c, b) { let o; for (const id of this.far()) if (this.late(id) < 48e3) this.say(o ??= { k: 'air', c, b: pack(b) }, id) }
   /** A packet from another player. */
@@ -48,9 +48,9 @@ export class Voice {
     const p = this.peers.get(id); if (!p || !this.ctx || typeof o.b !== 'string' || o.b.length > 4000 || this.muted.has(id)) return; let b; try { b = unpack(o.b) } catch { return } if (!b.length) return
     if (o.c !== 1) return this.play(id, p, large(b), RATE / 3); if (!globalThis.AudioDecoder) return
     if (!p.decoder || p.decoder.state === 'closed') { p.decoder = new AudioDecoder({ output: a => { const f = new Float32Array(a.numberOfFrames), r = a.sampleRate; a.copyTo(f, { planeIndex: 0, format: 'f32-planar' }); a.close(); if (this.peers.get(id) === p) this.play(id, p, f, r) }, error: e => console.info('voice', e.message) }); p.decoder.configure(OPUS); p.time = 0 }
-    if (p.decoder.decodeQueueSize < 25) try { p.decoder.decode(new EncodedAudioChunk({ type: 'key', timestamp: p.time, data: b })); p.time += 40000 } catch { p.decoder = null }
+    if (p.decoder.decodeQueueSize < 25) try { p.decoder.decode(new EncodedAudioChunk({ type: 'key', timestamp: p.time, data: b })); p.time += 20000 } catch { p.decoder = null }
   }
-  play(id, p, f, rate) { const c = this.ctx, t = c.currentTime; if (c.state !== 'running' || p.next > t + MOST) return; const b = c.createBuffer(1, f.length, rate); b.copyToChannel(f, 0); const s = c.createBufferSource(); s.buffer = b; s.connect(this.chain(id, p)); if (!(p.next > t + .01)) p.next = t + WAIT; s.start(p.next); p.next += b.duration }
+  play(id, p, f, rate) { const c = this.ctx, t = c.currentTime; if (c.state !== 'running') return; p.wait ??= .07; if (p.next > t + MOST) { p.wait = Math.max(WAIT[0], p.wait * .8); return } const b = c.createBuffer(1, f.length, rate); b.copyToChannel(f, 0); const s = c.createBufferSource(); s.buffer = b; s.connect(this.chain(id, p)); if (!(p.next > t + .004)) { if (t - p.next < .4) p.wait = Math.min(WAIT[1], p.wait * 1.35) /* it ran dry in the middle of a word */; p.next = t + p.wait } else { p.wait = Math.max(WAIT[0], p.wait - .00004); if (p.next - t > p.wait + .06) s.playbackRate.value = 1.04 /* catches up without being heard */ } s.start(p.next); p.next += b.duration / s.playbackRate.value }
   async offer(id, p) { try { await p.pc.setLocalDescription(await p.pc.createOffer()); this.say({ k: 'rtc', sdp: p.pc.localDescription.toJSON() }, id) } catch (e) { console.info('voice', e.message) } }
   async hear(id, o) {
     const p = this.peers.get(id); if (!p) return; const { pc } = p

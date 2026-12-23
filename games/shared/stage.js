@@ -4,7 +4,7 @@ import { uTime, uTimePrev, rng, loading } from './core.js'
 import { Post } from './post.js'
 
 const query = new URLSearchParams(location.search)
-export async function createStage({ name, fov = 60, near = .1, far = 4000, post = {}, seed = 1, maxPixelRatio = 1.5 }) {
+export async function createStage({ name, fov = 60, near = .1, far = 4000, post = {}, seed = 1, maxPixelRatio = 1.5, sixty = false /* a screen of 120 or 144 Hz gets every second picture: twice the work is not worth it */ }) {
   const seeded = rng(+(query.get('seed') ?? seed)); Math.random = seeded // the same run gives the same picture
   const renderer = new THREE.WebGPURenderer({ antialias: false, powerPreference: 'high-performance', trackTimestamp: query.has('timing') })
   await renderer.init(); if (!renderer.backend.isWebGPUBackend) console.warn('WebGPU is not available: running on WebGL 2')
@@ -12,7 +12,7 @@ export async function createStage({ name, fov = 60, near = .1, far = 4000, post 
   document.body.prepend(renderer.domElement); renderer.domElement.id = 'view'
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(fov, innerWidth / innerHeight, near, far)
   const S = { name, renderer, scene, camera, time: 0, dt: 0, frame: 0, manual: query.has('manual'), paused: false, updaters: [], views: {}, info: {}, seeded }
-  const full = () => +(query.get('dpr') ?? Math.min(devicePixelRatio, maxPixelRatio)); let less = 1
+  const full = () => +(query.get('dpr') ?? Math.min(devicePixelRatio, S.sharp ?? maxPixelRatio)); let less = 1
   const size = () => { renderer.setPixelRatio(full() * less); renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix() }
   size(); addEventListener('resize', size)
   if (query.has('aa')) post.aa = query.get('aa'); if (query.has('scale')) { post.scale = +query.get('scale'); post.aa ??= 'taau' } if (query.has('view')) post.view = query.get('view')
@@ -28,8 +28,12 @@ export async function createStage({ name, fov = 60, near = .1, far = 4000, post 
   const times = []; let last = 0
   // A graphics card that cannot keep up gets a smaller picture, step by step. If that does not help, the picture was not the reason, and it gets its size back.
   let some = [], before = 0, stay = query.has('dpr') || query.has('manual') || post.aa === 'none'; S.less = () => less
+  /** The most pixels for one point of the screen, chosen by the player. */
+  S.setSharp = v => { if (S.sharp === v) return; S.sharp = v; less = 1; before = 0; some = []; size() }
   const adapt = ms => { if (stay || document.hidden || S.frame < 200 || ms > 250) return void (some = []); some.push(ms); if (some.length < 100) return; const m = some.reduce((a, b) => a + b) / some.length; some = []; if (before) { if (m > before * .92) { less = 1; stay = true; size(); return } before = 0 } if (m > 18.4 && full() * less > .75) { before = m; less = Math.max(less * .82, .7 / full()); size() } }
-  const loop = now => { const raw = (now - last) / 1000; last = now; if (S.manual || !S.ready || S.hold) return; times.push(raw * 1000); if (!S.paused) { adapt(raw * 1000); if (raw < .25) S.weak = Math.min(1, Math.max(0, S.weak + (raw > .0215 ? raw * .3 : raw < .0178 ? -raw * .12 : 0))) } if (times.length > 240) times.shift(); S.tick(S.paused ? 0 : Math.min(raw, 1 / 20)) }
+  let asks = 0, since = 0, every = 1
+  const loop = now => { if (sixty) { asks++; if (now - since > 1000) { const hz = asks * 1000 / (now - since); every = hz >= 105 ? Math.round(hz / 60) : 1; since = now; asks = 0; S.every = every } if (every > 1 && asks % every) return }
+    const raw = (now - last) / 1000; last = now; if (S.manual || !S.ready || S.hold) return; times.push(raw * 1000); if (!S.paused) { adapt(raw * 1000); if (raw < .25) S.weak = Math.min(1, Math.max(0, S.weak + (raw > .0215 ? raw * .3 : raw < .0178 ? -raw * .12 : 0))) } if (times.length > 240) times.shift(); S.tick(S.paused ? 0 : Math.min(raw, 1 / 20)) }
   /** 0…1: how long the pictures have been coming late. A game may leave out what is least missed. */
   S.weak = 0
   // the first pictures wait for the graphics card to build its programs: until then the loading screen stays

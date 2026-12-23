@@ -6,7 +6,7 @@ export const MOST = 7
 const WHY = { 4001: 'There is no such room. Check the code, or ask for a new link.', 4002: 'This room is full: seven players at most.', 4003: 'This code is taken. Try again.', 4004: 'Too many rooms right now. Try later.', 4000: 'A room code has 4 to 6 letters.', 4005: 'Your connection is too slow for this match.', 4006: 'The room server closed the line: too many messages.', 4010: 'The host left. The match is over.' }
 export const code = () => [...crypto.getRandomValues(new Uint8Array(4))].map(x => 'ABCDEFGHJKLMNPQRSTUVWXYZ'[x % 24]).join('')
 const WEB = import.meta.env?.VITE_ROOMS // set when the page is built for the internet
-export const online = !!WEB, STUN = WEB ? 'stun:stun.cloudflare.com:3478' : null // over the internet each side must learn its own outer address; at home nobody outside is asked
+export const online = !!WEB, STUN = WEB ? ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302'] : null // over the internet each side must learn its own outer address; at home nobody outside is asked
 /** Another room server may be named in the address only at home and only for this computer or the same network: a link must not be able to send voices and words to a stranger. */
 const named = () => { if (WEB) return null; try { const s = new URLSearchParams(location.search).get('rooms'), h = s && new URL(s).hostname; return h && (h === location.hostname || /^(localhost|127\.\d+\.\d+\.\d+|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)$/.test(h)) ? s : null } catch { return null } }
 export const place = () => named() ?? (WEB ? `wss://${location.host}${WEB}` : location.protocol === 'https:' ? `wss://${location.host}` : `ws://${location.hostname}:5188`)

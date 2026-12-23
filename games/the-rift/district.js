@@ -16,11 +16,13 @@ export const SPOTS = [[-26, -66], [26, 66], [-66, 26], [66, -26], [-66, -26], [6
 /** The sign on the main tower: metres from end to end. */
 export const NAME = { text: 'Виноград', w: 12, h: 3 }
 
-export function district(put) {
+/** The number of this plan. Players of one match must have the same plan: a new number for every change, and what is new comes after what was there (see `plan` below). */
+export const PLAN = 3 /* 3: the same city, new spells */
+export function district(put, plan = PLAN) {
   const r = rng(5150), pick = L => L[Math.floor(r() * L.length)], yaw = a => [0, Math.sin(a / 2), 0, Math.cos(a / 2)]
-  let id = 0; const card = tall => { id++; return [64 * ((id % 16) * 2 + (tall ? 1 : 0)), 64 * (id >> 4 & 15), 64 * (id >> 8 & 15)] } // a place of its own in the pattern: windows, cars and signs know their middle and their number
+  let id = 0, more = null; const card = tall => { id++; return [64 * ((id % 16) * 2 + (tall ? 1 : 0)), 64 * (id >> 4 & 15), 64 * (id >> 8 & 15)] } // a place of its own in the pattern: windows, cars and signs know their middle and their number
   /** One still piece on the ground plan. */
-  const add = (f, x, y, z, look, { reach, frame = true, span, weak, city, floor, lamp, ...o } = {}) => { const p = put(f, x, y, z, { fixed: true, look, ...o }); p.frame = frame; if (reach) p.reach = reach; if (span) p.span = true; if (weak) p.weak = true; if (city) p.city = true; if (floor) p.floor = true; if (lamp) p.lamp = lamp; return p }
+  const add = (f, x, y, z, look, { reach, frame = true, span, weak, city, floor, lamp, ...o } = {}) => { const p = put(f, x, y, z, { fixed: true, look, ...o }); p.frame = frame; if (reach) p.reach = reach; if (span) p.span = true; if (weak) p.weak = true; if (city) p.city = true; if (floor) p.floor = true; if (lamp) p.lamp = lamp; more?.push(p); return p }
 
   // ---- ground: nothing breaks it ----
   const base = { anchor: true, floor: true, frame: false }, cuts = [-75, -53, -31, -21, 0, 21, 31, 53, 75]
@@ -128,4 +130,39 @@ export function district(put) {
   for (let i = 0; i < 18; i++) { const s = i < 9 ? -1 : 1, k = i % 9; const [x, z, a] = k < 4 ? [ROADS[k >> 1][0] + 2.6 + (k & 1) * 4.6, s * 74, 0] : k < 8 ? [s * 74, ROADS[k - 4 >> 1][0] + 2.6 + (k & 1) * 4.6, Math.PI / 2] : [s * 8, s * 25.5, .35 * s]; add(prism([[-1.9, -.32], [-1.9, .32], [1.9, .32], [1.9, -.32]], 0, .95, { top: .72 }), x, 0, z, 'raw', { ...POST, rot: yaw(a) }) } // what closes the roads
   const board = (x, z, a) => { const q = yaw(a), c = Math.cos(a), s = Math.sin(a); for (const e of [-1.9, 1.9]) add(box(.22, 3.4, .22), x + e * c, KERB + 1.7, z - e * s, 'steel', { ...POST, rot: q }); add(box(6, 2.9, .22), x, KERB + 4.85, z, 'sign', { ...POST, rot: q, reach: 1.2, src: card(true) }) }; board(17.8, -26 + 46, .0); board(-34, 17.6, 1.57); board(34.5, 34, 2.4); board(-18, -34.5, .4)
   for (const [x, z, n] of [[-52, -8, 3], [-34, 19.5, 0], [-50, 12, 3], [36, -58, 2], [14.6, -53, 3], [-62, -30, 0], [58, 55, 3], [-14, 56, 2]]) for (let i = 0; i < n; i++) add(i === 1 ? box(2, 1.25, 1.1) : box(1, 1, 1), x + i * 1.9, KERB + (i === 1 ? .625 : .5), z + (i & 1) * .4, i === 1 ? 'paint2' : 'wood', { ...POST, rot: yaw(r() * .6), src: i === 1 ? card() : undefined })
+  if (plan < 2) return
+  more = []
+
+  // ---- plan 2: things to look at, to climb and to bring down ----
+  const G = KERB, tall = { ...POST, reach: 5 }, long = { ...POST, reach: 9 }, about = (a, x = 1) => x ? [Math.sin(a / 2), 0, 0, Math.cos(a / 2)] : [0, 0, Math.sin(a / 2), Math.cos(a / 2)]
+  { // north: a rocket at its tower
+    const x = 0, z = -64; add(drum(5.4, .6, 12), x, G + .3, z, 'conc', POST); for (let i = 0; i < 3; i++) { const a = i * 2.094 + .5; add(drum(.75, 1.3, 9, { top: .6 }), x + Math.cos(a) * .95, G + 1.25, z + Math.sin(a) * .95, 'steel', tall) }
+    let y = G + 1.9; for (let i = 0; i < 5; i++) { const h = 2.9; add(drum(1.75, h, 14), x, y + h / 2, z, i === 1 || i === 3 ? 'steel2' : 'plaster', tall); y += h } add(drum(1.75, 2.4, 14, { top: .62 }), x, y + 1.2, z, 'red', { ...tall }); add(drum(1.085, 2.2, 12, { top: .08 }), x, y + 3.5, z, 'red', { ...tall })
+    for (let i = 0; i < 4; i++) { const a = i * 1.5708 + .785; add(box(2, 3.4, .2), x + Math.cos(a) * 2.7, G + 3.7, z + Math.sin(a) * 2.7, 'red', { ...tall, rot: yaw(-a) }) }
+    for (let i = 0; i < 4; i++) { add(box(1.3, 4.6, 1.3), x + 4.4, G + .6 + 2.3 + i * 4.6, z, 'crane', { ...tall, src: [0, i * 4.6, 32] }); if (i) add(box(2.05, .3, .9), x + 2.75, G + .6 + i * 4.6, z, 'steel', tall) } add(box(2.4, .3, 2.4), x + 4.4, G + 19.15, z, 'steel', tall) }
+  { // west: the big wheel
+    const x = -61, z = 0, y = G + 10.4, R0 = 8.2, N = 12; for (const e of [-1, 1]) { for (const s of [-1, 1]) { const l = 11.2, a = s * .4; add(box(.36, l, .36), x + e * 1.35, G + Math.cos(a) * l / 2 - .06, z + s * Math.sin(.4) * l / 2, 'steel2', { ...long, rot: about(-a) }) } add(box(.5, .4, 10), x + e * 1.35, G + .2, z, 'conc', POST) }
+    add(box(3.3, .8, .8), x, y, z, 'steel', long); for (let i = 0; i < N; i++) { const a = i / N * 6.2832, b = a + 3.1416 / N, m = R0 * Math.cos(3.1416 / N); add(box(.16, R0 - .3, .16), x, y + Math.cos(a) * (R0 / 2 + .1), z + Math.sin(a) * (R0 / 2 + .1), 'steel', { ...long, rot: about(a) }); add(box(.3, .24, 2 * R0 * Math.sin(3.1416 / N) + .1), x, y + Math.cos(b) * m, z + Math.sin(b) * m, 'crane', { ...long, rot: about(b), src: [0, 0, i * 5] }); const cy = y + Math.cos(a) * R0 - .78, cz = z + Math.sin(a) * R0; if (i !== N / 2) add(box(1.5, 1.2, 1.3), x, cy, cz, ['red', 'yellow', 'teal'][i % 3], { ...long, strength: .5 }) } }
+  { // south: a yard of containers, to climb and to hide behind
+    const Q = [[4, 60, 0, 0, 0], [4, 62.7, 0, 0, 1], [5.2, 61.4, 0, 1, 2], [12.8, 60.5, 1, 0, 1], [15.6, 60.5, 1, 0, 0], [13.4, 60, 1, 1, 0], [6.5, 69, 0, 0, 2], [13.2, 69, 0, 0, 0], [9.8, 69, 0, 1, 1], [10, 69, 0, 2, 0]]; for (const [x, z, t, k, c] of Q) add(t ? box(2.5, 2.6, 6.1) : box(6.1, 2.6, 2.5), x, G + 1.3 + k * 2.6, z, ['red', 'teal', 'yellow'][c], { ...POST, reach: 1.4 }) }
+  { // south-west: a court with two baskets and seats
+    const x = -61; for (const s of [-1, 1]) { const z = 63 + s * 8; add(box(.24, 3.6, .24), x, G + 1.8, z, 'steel', tall); add(box(.16, .16, 1.1), x, G + 3.5, z - s * .6, 'steel', tall); add(box(1.8, 1.1, .08), x, G + 3.55, z - s * 1.18, 'plaster', tall); for (const [a, b, w, d] of [[0, .82, .5, .05], [0, .34, .5, .05], [-.25, .58, .05, .5], [.25, .58, .05, .5]]) add(box(w, .05, d), x + a, G + 3.15, z - s * (.9 + b), 'crane', { ...tall, weak: true }) }
+    for (let i = 0; i < 3; i++) { add(box(.8, .42 * (i + 1), 9), x - 6.4 - i * .8, G + .21 * (i + 1), 63, 'conc', POST); add(box(.6, .08, 9), x - 6.4 - i * .8, G + .42 * (i + 1) + .04, 63, 'wood', FIT) } }
+  { // north-east: the water tower
+    const x = 62, z = -63, h = 9; for (const a of [-1, 1]) for (const b of [-1, 1]) add(box(.36, h, .36), x + a * 2, G + h / 2, z + b * 2, 'steel2', long); for (const s of [-1, 1]) { add(box(3.64, .2, .2), x, G + 4.5, z + s * 2, 'steel', long); add(box(.2, .2, 3.64), x + s * 2, G + 4.5, z, 'steel', long) } add(box(5, .3, 5), x, G + h + .15, z, 'steel', { ...long, span: true }); add(drum(2.7, 4, 14), x, G + h + 2.3, z, 'teal', { ...long }); add(drum(2.95, 1.5, 14, { top: .1 }), x, G + h + 5.05, z, 'steel2', long) }
+  { // north-west: a dinosaur
+    const x = -61, z = -62, B = (f, a, b, c, o) => add(f, x + a, G + b, z + c, 'bronze', { ...long, density: 2600, ...o }); add(box(12, .4, 4.6), x, G + .2, z, 'conc', POST); for (const [a, c] of [[-1.9, -.8], [-1.9, .8], [1.7, -.8], [1.7, .8]]) B(drum(.5, 2.8, 8, { top: 1.15 }), a, 1.8, c); B(box(5.4, 2.1, 2.4), 0, 4.2, 0); B(box(3.2, .5, 1.6), -.1, 5.5, 0)
+    for (const [i, a, b, s] of [[0, 2.95, 5.1, 1.25], [1, 3.6, 6.3, 1.1], [2, 4.15, 7.4, .95], [3, 4.6, 8.4, .85]]) B(box(s, 1.3, s), a, b, 0); B(box(1.9, .8, .9), 5.3, 9.35, 0); B(box(.6, .3, .7), 6.4, 9.1, 0); for (const [a, b, l, s] of [[-3.5, 4.2, 1.7, 1.3], [-5, 3.8, 1.5, .95], [-6.3, 3.4, 1.3, .65], [-7.4, 3.05, 1.1, .4]]) B(box(l, s, s), a, b, 0) }
+  { // south-east: a petrol station
+    const x = 62, z = 62; for (const a of [-1, 1]) for (const b of [-1, 1]) add(box(.4, 4.4, .4), x + a * 4, G + 2.2, z + b * 2.4, 'steel2', tall); add(box(10.4, .5, 7), x, G + 4.65, z, 'plaster', { ...tall, span: true }); for (const s of [-1, 1]) add(box(10.4, .7, .12), x, G + 4.65, z + s * 3.56, 'red', { ...tall }); for (const a of [-1.9, 1.9]) { add(box(2.6, .2, 1.1), x + a, G + .1, z, 'conc', POST); for (const e of [-.6, .6]) { add(box(.7, 1.6, .5), x + a + e, G + 1, z, 'yellow', { ...POST }); add(box(.5, .4, .04), x + a + e, G + 1.5, z + .27, 'lit', { ...GLASS, src: card() }) } add(box(1.4, .06, .4), x + a, G + 4.37, z, 'lamp', FIT) } }
+  { // two trams that stopped on the road, and a bus
+    const wagon = (x, z, l, paint, n) => { const b = (f, a, y, c, look, o) => add(f, x + a, y, z + c, look, { ...POST, reach: 1.5, ...o }); for (const a of [-1, 1]) b(box(1.7, .44, 2), a * (l / 2 - 1.6), .22, 0, 'rubber'); b(box(l, .3, 2.4), 0, .59, 0, 'steel'); for (const s of [-1, 1]) { b(box(l, .85, .12), 0, 1.165, s * 1.14, paint); for (let i = 0; i <= n; i++) b(box(.16, 1, .12), -l / 2 + .08 + i * (l - .16) / n, 2.09, s * 1.14, 'steel2'); const w = (l - .16) / n - .16; for (let i = 0; i < n; i++) b(box(w, 1, .05), -l / 2 + .08 + (i + .5) * (l - .16) / n, 2.09, s * 1.14, i % 3 === 1 ? 'lit' : 'pane', { ...GLASS, src: card() }); b(box(.12, 1.85, .7), s * (l / 2 - .06), 1.665, -.73, paint); b(box(.12, 1.85, .7), s * (l / 2 - .06), 1.665, .73, paint) } b(box(l + .1, .2, 2.5), 0, 2.69, 0, paint, { span: true }) }
+    wagon(4.4, -26, 8.8, 'teal', 4); wagon(13.7, -26, 8.8, 'teal', 4); add(box(1.2, .5, .8), 4.4, 3.04, -26, 'vent', POST); wagon(-14, 27.4, 8.2, 'red', 4) }
+  // trees, lights at the crossings and small things of the street
+  const tree = (x, z, h = 3.4, y = G) => { add(drum(.2, h, 7, { top: .7 }), x, y + h / 2, z, 'wood', tall); for (const [a, b, c, s] of [[0, .75, 0, 1.45], [.8, .1, .35, .95], [-.6, .25, -.6, 1]]) add(rock(s, r, 7, .8), x + a, y + h + b, z + c, 'leaf', { ...FIT, reach: 3, strength: .12, density: 200 }) }
+  for (const [x, z] of [[-33, -46], [-33, -4], [-33, 5], [-20, -44], [19.3, -34], [33.2, -33.6], [33.2, -51], [-19, 41], [-19, 50], [33, 52], [20, 34], [-50, 34], [52, 34], [-6, 20], [6, 20], [-19.4, 8], [19.4, 0], [19.4, 12.5], [-53, 20], [-70, -8], [-70, 9]]) tree(x, z)
+  for (const [x, z, a] of [[-20, -20, 0], [20, -20, Math.PI], [-20, 20, 0], [33, 20.3, 0]]) { const c = Math.cos(a); add(box(.18, 4.6, .18), x, G + 2.3, z, 'steel', tall); add(box(3, .14, .14), x - c * 1.5, G + 4.55, z, 'steel', tall); add(box(.36, 1.05, .3), x - c * 2.8, G + 3.95, z, 'rubber', tall); add(box(.2, .2, .04), x - c * 2.8, G + 4.2, z + .17, 'lamp', { ...tall, weak: true }) }
+  for (const [x, z] of [[-34.2, -19], [34, 16.5], [-20, -8], [20, -6], [8, 34], [-34, 33]]) { add(drum(.2, .8, 8), x, G + .4, z, 'red', { ...POST }); add(drum(.25, .16, 8), x, G + .88, z, 'red', { ...POST }) }
+  for (const [x, z] of [[-8.6, 14.5], [8.6, 14.5], [-16, -5.4], [16, -5.4], [-20.2, 3], [47, 34.2]]) add(drum(.32, 1, 8, { top: 1.12 }), x, G + .5, z, 'steel2', POST)
+  return more
 }

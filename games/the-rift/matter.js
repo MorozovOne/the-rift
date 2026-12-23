@@ -81,6 +81,11 @@ export class Matter {
   bounds_(p) { if (p.bx?.at !== p.at) { const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; for (const f of p.faces) for (const v of f.p) { const q = spin(p.rot, v); for (let i = 0; i < 3; i++) { if (q[i] < lo[i]) lo[i] = q[i]; if (q[i] > hi[i]) hi[i] = q[i] } } p.bx = { at: p.at, lo: add(lo, p.at), hi: add(hi, p.at) } } return p.bx }
   near(a, b) { return len(sub(a.at, b.at)) < a.size + b.size + .1 }
   join(a, b, fa = this.world_(a), fb = this.world_(b), soft = false) { const t = this.near(a, b) && !(fa.box && fb.box && apart(fa.box, fb.box)) && touch(fa, fb); if (t) { a.links.set(b, { n: t.n, area: t.area, soft }); b.links.set(a, { n: [-t.n[0], -t.n[1], -t.n[2]], area: t.area, soft }); this.shaken.add(a); this.shaken.add(b) } }
+  /** Still pieces of this list that reach into each other are fastened, though no faces of theirs meet: slanting legs, branches, wings. Before `weld`. */
+  tie(L) {
+    const B = L.map(p => this.bounds_(p)); for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) {
+      if ([0, 1, 2].some(k => Math.min(B[i].hi[k], B[j].hi[k]) - Math.max(B[i].lo[k], B[j].lo[k]) < -.03)) continue; const up = L[j].at[1] >= L[i].at[1] ? 1 : -1; L[i].links.set(L[j], { n: [0, up, 0], area: .5, soft: false }); L[j].links.set(L[i], { n: [0, -up, 0], area: .5, soft: false }) }
+  }
   /** Call once a world is built: finds every pair of still pieces that touch. Pieces are laid out in cells first, so that only those close by are compared. */
   weld() {
     const L = [...this.pieces].filter(p => p.fixed), F = L.map(p => this.world_(p)), grid = new Map(), C = 7, each = (b, f) => { for (let x = Math.floor((b.lo[0] - .1) / C); x <= (b.hi[0] + .1) / C; x++) for (let y = Math.floor((b.lo[1] - .1) / C); y <= (b.hi[1] + .1) / C; y++) for (let z = Math.floor((b.lo[2] - .1) / C); z <= (b.hi[2] + .1) / C; z++) f((x + 2000) * 1e6 + (y + 200) * 1e3 + z + 500) }

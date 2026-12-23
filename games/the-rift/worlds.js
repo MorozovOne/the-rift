@@ -5,7 +5,9 @@ import { noiseAt, uTime } from '../shared/core.js'
 import { rng } from '../shared/noise.js'
 import { SPAN } from './matter.js'
 import { box, drum, rock, ball, prism } from './hull.js'
-import { district, SPOTS, edge5 } from './district.js'
+import { district, SPOTS, edge5, PLAN } from './district.js'
+/** plan: which plan of the city is built next (an older one for a match with somebody whose page is older). */
+export const city = { plan: PLAN }, NEWEST = PLAN
 const X = i => (i - 2) * SPAN, turn = (a, x = 0) => { const c = Math.cos(a / 2), s = Math.sin(a / 2), d = Math.cos(x / 2), e = Math.sin(x / 2); return [c * e, s * d, -s * e, c * d] }
 export const POCKET = 4, idOf = w => w + 2, gravity = w => WORLDS[idOf(w)]?.gravity ?? 1
 
@@ -39,7 +41,7 @@ export const WORLDS = [
 export const DISTRICT = 5, SPOTS5 = SPOTS
 /** The city quarter alone: nothing else is built next to it, so everyone gets the same numbers for the same pieces. */
 function raiseDistrict(M) {
-  const w = DISTRICT - 2; M.fine = .22; M.crumb = .3; M.blows = 1; M.grain = 2; district((faces, x, y, z, o = {}) => M.add(faces, { at: [X(DISTRICT) + x, y, z], src: [x, y, z], ...o }, true)); M.weld(); for (const p of M.pieces) { p.past = []; M.shot(p) } M.log.length = 0; M.keep(); M.limit = M.pieces.size + 1000
+  const w = DISTRICT - 2; M.fine = .22; M.crumb = .3; M.blows = 1; M.grain = 2; const more = district((faces, x, y, z, o = {}) => M.add(faces, { at: [X(DISTRICT) + x, y, z], src: [x, y, z], ...o }, true), city.plan); if (more) M.tie(more); M.weld(); for (const p of M.pieces) { p.past = []; M.shot(p) } M.log.length = 0; M.keep(); M.limit = M.pieces.size + 650 /* flying and lying rubble is what the computer of the host works on most */
   return { cores: [], edge: at => edge5(at[0] - w * SPAN, at[2]), slot: () => [X(DISTRICT), -30, 0], tick() { } }
 }
 /** Fill the matter with all five places. → { cores, slot(i), tick(clock) } */
