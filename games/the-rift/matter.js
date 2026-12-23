@@ -134,7 +134,7 @@ export class Matter {
         for (const f of core) if (f.cut) for (const q of f.p) sparks.push(this.out(p, q)); const kids = this.split(p, [core, ...outer], { loose: i => i === 0, soft: true }); made.push(...kids); this.kick(kids[0], add(mid.map(x => x * 4.6), [0, .3, 0]), .5) }
     } else for (let s = 0; s < line.length - 1; s++) {
       const a = line[s], b = line[s + 1], n = unit(cross(a, b)), s0 = unit(cross(n, a)), s1 = unit(cross(b, n)), pool = [...new Set([...all, ...made])].filter(p => !p.gone)
-      for (const p of pool) { const e = this.local(p, eye), N = this.dir(p, n), d = dot(N, e); let cap = section(p.faces, N, d); if (!cap) continue; const A = this.dir(p, s0), B = this.dir(p, s1); cap = trim(trim(cap, [-A[0], -A[1], -A[2]], -dot(A, e)), [-B[0], -B[1], -B[2]], -dot(B, e)); if (cap.length < 3 || Math.min(...cap.map(q => len(sub(q, e)))) > range) continue
+      for (const p of pool) { if (Math.abs(dot(n, sub(p.at, eye))) > p.size + .01) continue /* the plane does not reach it */; const e = this.local(p, eye), N = this.dir(p, n), d = dot(N, e); let cap = section(p.faces, N, d); if (!cap) continue; const A = this.dir(p, s0), B = this.dir(p, s1); cap = trim(trim(cap, [-A[0], -A[1], -A[2]], -dot(A, e)), [-B[0], -B[1], -B[2]], -dot(B, e)); if (cap.length < 3 || Math.min(...cap.map(q => len(sub(q, e)))) > range) continue
         const parts = clip(p.faces, N, d, gap); if (!parts[0] || !parts[1] || Math.min(volume(parts[0]), volume(parts[1])) < 2e-4) continue; for (const q of cap) sparks.push(this.out(p, q)); const kids = this.split(p, parts, { recipe: { c: [N, d, gap] } }); made.push(...kids); kids.forEach((k, i) => this.live(k) && this.kick(k, n.map(x => x * (i ? .55 : -.55)), .3)) }
     }
     const fell = made.length ? this.settle(p => this.kick(p, [0, -.1, 0], .15)) : []; return { made: made.filter(p => !p.gone), points: sparks, fell }
@@ -169,14 +169,14 @@ export class Matter {
     this.enter(o); this.remember(() => { this.leave(o); if (was.look !== o.look) this.on.forget?.(o); Object.assign(o, was) })
   }
   /** Destroyed things slowly come back. A piece that has been away for `wait` seconds returns once all that holds it stands, nothing moves about there and near(place) is false; the lowest first, `rate` a second. → how many came back now. */
-  regrow(dt, { wait = 25, rate = 6, near = () => false } = {}) {
+  regrow(dt, { wait = 25, rate = 6, near = () => false, all = false } = {}) { // all: the whole city at once, whatever flies about
     if (this.back || this.still || !this.first || this.turned.size) return 0; this.due = Math.min(Math.max(1, rate * .3), (this.due ?? 0) + dt * rate); if (this.due < 1 || this.clock < (this.looked ?? -1) + .15 && this.clock > this.looked) return 0; this.looked = this.clock
     const ok = o => { const h = o.home; return !o.gone && o.fixed && o.look === h.look && !o.fading && Math.abs(o.at[0] - h.at[0]) + Math.abs(o.at[1] - h.at[1]) + Math.abs(o.at[2] - h.at[2]) < .01 }, L = []
     for (const o of this.first) { if (!o.home.fixed || o.anchor && o.fixed || o.kind) continue; if (ok(o)) { o.lost = null; continue } if (o.lost == null || o.lost > this.clock) o.lost = this.clock; if (this.clock - o.lost > wait) L.push(o) } if (!L.length) return 0
     const moving = [], shards = new Map(); for (const p of this.pieces) { if (!p.fixed && !p.rest && (p.speed ?? 0) > .8) moving.push(p); if (p.origin) { const s = shards.get(p.origin); if (s) s.push(p); else shards.set(p.origin, [p]) } } let n = 0
     for (const o of L.sort((a, b) => (a.rank ?? 1e9) - (b.rank ?? 1e9))) {
       if (this.due < 1) break; const h = o.home, S = shards.get(o) ?? [], mine = p => p.held || p.stored; if (!o.gone && mine(o) || S.some(mine)) continue; let held = true; for (const b of h.links.keys()) if (!b.anchor && (b.rank ?? 1e9) < (o.rank ?? 1e9) && !kin(b, 'weak') && !ok(b)) { held = false; break }
-      if (!held || moving.some(p => p !== o && len(sub(p.at, h.at)) < o.size + p.size + .6) || near(h.at, o)) continue
+      if (!held || !all && moving.some(p => p !== o && len(sub(p.at, h.at)) < o.size + p.size + .6) || near(h.at, o)) continue
       for (const p of S) if (!p.gone) this.drop(p); this.mend(o); this.due--; n++; o.lost = null; const B = this.bounds_(o); for (const p of [...this.pieces]) if (!p.fixed && !p.held && !p.kind && !p.stored && p.at.every((x, i) => x > B.lo[i] - .05 && x < B.hi[i] + .05)) { this.drop(p); this.on.dust?.(p) } // rubble lying in its place
       const links = o.links = new Map(); for (const [b, l] of h.links) if (b.home && ok(b)) { links.set(b, l); const m = b.links.get(o), k = b.home.links.get(o); b.links.set(o, k); this.remember(() => m ? b.links.set(o, m) : b.links.delete(o)); this.shaken.add(b) }
       const F = this.world_(o); for (const p of this.pieces) if (p.fixed && !p.home && this.near(o, p)) { this.join(o, p, F); if (links.has(p)) this.remember(() => p.links.delete(o)) } this.on.mended?.(o) // broken neighbours that still hang there

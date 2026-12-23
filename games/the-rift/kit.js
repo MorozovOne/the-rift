@@ -4,28 +4,28 @@
 const one = (id, name, tool, L, R, mana, cd, top, cost, note, o = {}) => ({ id, name, tool, L, R, mana, cd, top, cost, note, heavy: cd.map(x => x > 2), drain: [0, 0], ...o })
 export const KIT = [
   one('cut', 'Cut', 0, 1, 0, [16, 0], [.35, 1], [38, 0], 3, 'Draw a line: walls and people on it are cut', { hold: 4 }),
-  one('break', 'Break', 1, 1, 2, [9, 34], [.26, .7], [22, 58], 2, 'Shock wave, as fast as you click. Right button: a chain of blasts'),
-  one('hold', 'Hold', 2, 1, 2, [5, 5], [.2, .3], [55, 0], 2, 'Lift a stone and throw it. Right button: stop it in the air', { hold: 12, drain: [3, 0] }),
+  one('break', 'Break', 1, 1, 2, [9, 34], [.12, .7], [22, 58], 2, 'Shock wave, as fast as you click. Right button: a chain of blasts'),
+  one('hold', 'Hold', 2, 1, 2, [5, 5], [.08, .1], [55, 0], 2, 'Lift a stone and throw it. Right button: stop it in the air', { hold: 12, drain: [3, 0] }),
   one('crush', 'Crush', 3, 1, 0, [25, 0], [8, 1], [75, 0], 4, 'Press all near you into a ball, throw it, it bursts', { hold: 4 }),
   one('warp', 'Warp', 4, 1, 2, [17, 6], [.25, .3], [0, 0], 3, 'Jump to where you look. Right button: carry a stone there'),
   one('gravity', 'Gravity', 6, 1, 2, [8, 0], [.4, .3], [0, 0], 2, 'Walk on the wall you look at. Right button: back to the ground'),
-  one('press', 'Press', 7, 1, 2, [12, 28], [.4, .8], [60, 55], 3, 'Crushing weight where you look. Right button: lift, then slam', { hold: 3.2, drain: [16, 0] }),
-  one('matter', 'Matter', 8, 1, 2, [9, 10], [.3, .5], [0, 0], 1, 'Make a block to hide behind. Right button: change a wall. T: which matter', { hold: 2 }),
-  one('fire', 'Fireball', 9, 1, 2, [11, 32], [.22, 12], [46, 70], 3, 'Hold to grow it. Right button: meteor rain', { hold: 6, drain: [9, 0] }),
-  one('boil', 'Boil', 10, 1, 2, [24, 24], [.6, .6], [50, 50], 3, 'Blood rises round you, then burns. Right button: where you look', { hold: 2.4 }),
+  one('press', 'Press', 7, 1, 2, [12, 28], [7, 11], [60, 55], 3, 'Crushing weight where you look. Right button: lift, then slam', { hold: 3.2, drain: [16, 0] }),
+  one('matter', 'Matter', 8, 1, 2, [9, 10], [.06, .15], [0, 0], 1, 'Make a block to hide behind. Right button: change a wall. T: which matter', { hold: 2 }),
+  one('fire', 'Fireball', 9, 1, 2, [11, 32], [.06, 12], [46, 70], 3, 'Hold to grow it. Right button: meteor rain', { hold: 6, drain: [9, 0] }),
+  one('boil', 'Boil', 10, 1, 2, [24, 24], [8, 8], [50, 50], 3, 'Blood rises round you, then burns. Right button: where you look', { hold: 2.4 }),
   one('rot', 'Rot', 11, 2, 0, [22, 0], [7, 1], [45, 0], 2, 'All that is near the place turns to dust'),
-  one('erase', 'Erase', 12, 1, 2, [26, 20], [7, .6], [62, 32], 4, 'A ball that leaves nothing behind. Right button: wipe out one place', { hold: 3 }),
+  one('erase', 'Erase', 12, 1, 2, [26, 20], [7, 4], [62, 32], 4, 'A ball that leaves nothing behind. Right button: wipe out one place', { hold: 3 }),
   one('rupture', 'Rupture', 13, 1, 0, [28, 0], [8, 1], [60, 0], 3, 'Break space like glass'),
   one('rewrite', 'Rewrite', 14, 1, 2, [10, 10], [22, 30], [0, 0], 1, 'Change what the city is made of. Right button: all is whole again'),
   one('infinity', 'Infinity', 15, 2, 0, [28, 0], [13, 1], [0, 0], 4, 'For four seconds nothing reaches you'),
   one('spark', 'Violet spark', 16, 2, 0, [36, 0], [14, 1], [52, 0], 4, 'A small Atomic: it goes through every wall'),
-  one('aura', 'Aura', 17, 1, 2, [14, 20], [.4, 11], [55, 40], 3, 'Gather it and let it go. Right button: run through walls', { hold: 3.4, drain: [10, 0] }),
+  one('aura', 'Aura', 17, 1, 2, [14, 20], [8, 11], [55, 40], 3, 'Gather it and let it go. Right button: run through walls', { hold: 3.4, drain: [10, 0] }),
   one('mirror', 'Mirror', 18, 1, 0, [18, 0], [4, 1], [0, 0], 3, 'For a moment all that flies at you flies back, blasts too'),
-  one('swap', 'Swap', 19, 1, 0, [22, 0], [.5, 1], [0, 0], 2, 'Change places with the player or the stone you look at'),
+  one('swap', 'Swap', 19, 1, 0, [22, 0], [4, 1], [0, 0], 2, 'Change places with the player or the stone you look at'),
   one('phantom', 'Phantom', 20, 1, 0, [20, 0], [8, 1], [0, 0], 2, 'Your double runs on, and nobody sees you for a moment'),
   one('armour', 'Armour', 21, 1, 2, [26, 0], [10, .3], [0, 40], 3, 'Rubble flies up and covers you. Right button: throw it all'),
-  one('hands', 'Hands', 22, 1, 2, [20, 14], [.5, .5], [34, 16], 3, 'A stone hand grabs whoever stands there. Right button: a hand to hide behind'),
-  one('swords', 'Swords', 23, 1, 2, [9, 34], [.3, 9], [48, 50], 3, 'Hold: up to nine swords, let go to send them. Right button: rain of swords', { hold: 5, drain: [20, 0] }),
+  one('hands', 'Hands', 22, 1, 2, [20, 14], [.1, .1], [34, 16], 3, 'A stone hand grabs whoever stands there. Right button: a hand to hide behind'),
+  one('swords', 'Swords', 23, 1, 2, [9, 34], [.1, 9], [48, 50], 3, 'Hold: up to nine swords, let go to send them. Right button: rain of swords', { hold: 5, drain: [20, 0] }),
   one('domain', 'Domain', 15, 1, 0, [0, 0], [1, 1], [90, 0], 0, 'The void: no weight, no shelter from it', { ult: true }),
   one('atomic', 'Atomic', 16, 1, 0, [0, 0], [1, 1], [140, 0], 0, 'Say the words', { ult: true }),
   one('decay', 'Decay', 11, 1, 0, [0, 0], [1, 1], [58, 0], 0, 'The whole city turns to dust, and all who stand in it are hurt', { ult: true }),
@@ -78,12 +78,16 @@ export const SETS = [
 export const costOf = set => set.reduce((s, id) => s + (byId[id]?.cost ?? 0), 0)
 /** Four different powers within the points, then one great one. Anything else, also from the network, becomes the first set. */
 export const valid = set => Array.isArray(set) && set.length === SLOTS + 1 && new Set(set).size === set.length && set.every((id, i) => Object.hasOwn(byId, id) && !!byId[id].ult === (i === SLOTS)) && costOf(set) <= POINTS
-export const PUNCH = { reach: 3, wide: .55, harm: 14, cd: .55 }, DASH = { speed: 26, time: .2, cd: .5, mana: 11 }, FLIGHT = { speed: 15, mana: 13 }, MANA = { full: 100, back: 16, calm: 34, after: 1.3, hit: .4, kill: 50 }, BACK = { far: 10, cd: 30, rate: 8 }, BUBBLE = { r: 5.5, time: 4, cd: 22 }
+export const PUNCH = { reach: 3, wide: .55, harm: 14, cd: .55 }, DASH = { speed: 26, time: .2, cd: .5, mana: 11 }, /* Space: up it goes while the key is held, once more in the air; let go early for a small one */ LEAP = { up: 16.5, again: 13.5, small: 5 }, MANA = { full: 100, back: 16, calm: 34, after: 1.3, hit: .4, kill: 50 }, BACK = { far: 10, cd: 30, rate: 8 }, BUBBLE = { r: 5.5, time: 4, cd: 22 }
 
+/** The mouse as the powers know it: 1 left, 2 right. The browser gives the right button the third bit (4); the middle one does the same as the right. */
+export const mouse = b => b & 1 | (b & 6 ? 2 : 0)
 /** The hands of one player: which uses are ready, and what the buttons mean to the power that is held. Every computer keeps one for each player. */
 export class Hands {
   constructor(set) { this.set = (valid(set) ? set : FIRST_SET).map(id => byId[id]); this.reset() }
   reset() { this.ready = new Map(); this.on = null; this.casts = 0; this.tag = null; this.mana = MANA.full; this.spent = -9; this.dry = -9 }
+  /** Other spells in the middle of a fight. Mana and rest stay as they were, and a new spell is ready after a moment, so that nothing is won by changing back and forth. */
+  change(set, now) { const had = new Set(this.set.map(k => k.id)); this.set = (valid(set) ? set : FIRST_SET).map(id => byId[id]); this.on = null; for (const k of this.set) if (!had.has(k.id)) for (const b of [1, 2]) this.ready.set(k.id + b, Math.max(this.ready.get(k.id + b) ?? 0, now + 2)) }
   gain(n) { this.mana = Math.min(MANA.full, this.mana + n) }
   /** Take mana for a use. below: how far it may go under nothing, for a player whose own count is ahead of ours. */
   pay(n, now, below = 0) { if (this.mana + below < n) { this.dry = now; return false } if (n) { this.mana = Math.max(0, this.mana - n); this.spent = now } return true }

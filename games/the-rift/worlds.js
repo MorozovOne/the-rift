@@ -30,7 +30,7 @@ export function sky(i) { const m = new T.MeshBasicNodeMaterial({ side: T.BackSid
 /** name, gravity, sun: [direction, colour, strength], fill: [sky, ground, strength], fog: [colour, near, far], spawn: [x, y, z, yaw]. */
 export const WORLDS = [
   { name: 'The Foundation', gravity: 1, sun: [[-.55, .8, .42], 0xfff2de, 4.4], fill: [0xdfe8f4, 0xb9ab98, 1.05], fog: [[.72, .745, .77], 40, 190], spawn: [0, 1.2, 21, 0], task: 'The anchor sits inside the block. Cut your way to it.' },
-  { name: 'The Orbit', gravity: .28, sun: [[.75, .42, .5], 0xffd9a8, 5.2], fill: [0x6a5a78, 0x35201a, .42], fog: [[.012, .010, .018], 90, 900], spawn: [0, 1.6, 9, 0], task: 'The anchor is on the far island. Press G and fly.' },
+  { name: 'The Orbit', gravity: .28, sun: [[.75, .42, .5], 0xffd9a8, 5.2], fill: [0x6a5a78, 0x35201a, .42], fog: [[.012, .010, .018], 90, 900], spawn: [0, 1.6, 9, 0], task: 'The anchor is on the far island. There is no weight here: look and press W.' },
   { name: 'The Red Tower', gravity: 1, sun: [[-.45, .34, -.6], 0xff9a5c, 5], fill: [0x9a7fb0, 0x8a4326, .95], fog: [[.70, .30, .165], 40, 260], spawn: [0, 1.2, 27, 0], task: 'The tower is about to fall on the anchor. If it does, hold R.' },
   { name: 'The Core', gravity: 0, sun: [[.25, .75, .6], 0xbfd0ff, 3.4], fill: [0x5668b8, 0x40203c, .7], fog: [[.010, .010, .025], 90, 900], spawn: [0, 1.4, 16, 0], task: 'A swarm guards the anchor. Stop it with F, or crush it into a ball.' },
   { name: 'The Pocket', gravity: 0, sun: [[.4, .85, .3], 0xfff1dd, 3.2], fill: [0xfffaf0, 0xe2d5c4, 1.5], fog: [[.80, .775, .74], 18, 80], spawn: [0, 1.2, 9, 0], task: 'Everything you store waits here.' },

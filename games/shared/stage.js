@@ -40,7 +40,9 @@ export async function createStage({ name, fov = 60, near = .1, far = 4000, post 
   // Everything a game may show has to be built for the graphics card first, and that takes long enough to be felt. Better before it is needed.
   const open = roots => { const was = [], go = o => { if (o.isLight) return; was.push([o, o.visible, o.frustumCulled]); o.visible = true; o.frustumCulled = false; o.children.forEach(go) }; roots.forEach(go); return () => { for (const [o, v, f] of was) { o.visible = v; o.frustumCulled = f } } }
   /** Builds these things and all that is in them, hidden or not, a little at a time: the game may go on meanwhile. on(k): how much is done, 0…1. */
-  S.build = async (roots, on) => {
+  let turn = Promise.resolve() // one after another: the renderer keeps the state of one such work only, and two at once broke each other
+  S.build = (roots, on) => { const mine = turn.then(() => make(roots, on)); turn = mine.catch(() => { }); return mine }
+  const make = async (roots, on) => {
     const p = S.post.scenePass, z = renderer.getDrawingBufferSize(new THREE.Vector2()), shut = open(roots); let work; building++
     try { try { p.setSize(z.x, z.y); renderer.setRenderTarget(p.renderTarget); renderer.setMRT(p._mrt); work = renderer.compileAsync(scene, camera, null, e => on?.(e.loaded / Math.max(1, e.total))) } finally { shut() } await work } finally { if (!--building) { renderer.setRenderTarget(null); renderer.setMRT(null) } } on?.(1)
   }
