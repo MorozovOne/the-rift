@@ -7,7 +7,9 @@ const WHY = { 4001: 'There is no such room. Check the code, or ask for a new lin
 export const code = () => [...crypto.getRandomValues(new Uint8Array(4))].map(x => 'ABCDEFGHJKLMNPQRSTUVWXYZ'[x % 24]).join('')
 const WEB = import.meta.env?.VITE_ROOMS // set when the page is built for the internet
 export const online = !!WEB, STUN = WEB ? 'stun:stun.cloudflare.com:3478' : null // over the internet each side must learn its own outer address; at home nobody outside is asked
-export const place = () => new URLSearchParams(location.search).get('rooms') ?? (WEB ? `wss://${location.host}${WEB}` : location.protocol === 'https:' ? `wss://${location.host}` : `ws://${location.hostname}:5188`)
+/** Another room server may be named in the address only at home and only for this computer or the same network: a link must not be able to send voices and words to a stranger. */
+const named = () => { if (WEB) return null; try { const s = new URLSearchParams(location.search).get('rooms'), h = s && new URL(s).hostname; return h && (h === location.hostname || /^(localhost|127\.\d+\.\d+\.\d+|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)$/.test(h)) ? s : null } catch { return null } }
+export const place = () => named() ?? (WEB ? `wss://${location.host}${WEB}` : location.protocol === 'https:' ? `wss://${location.host}` : `ws://${location.hostname}:5188`)
 /** The open rooms, told again at every change. Comes back by itself when the server does. */
 export function watch(on) { let s, t, done = false, lost = 0; const go = () => { if (done) return; s = new WebSocket(place() + '?list=1'); s.onmessage = e => { lost = 0; try { on(JSON.parse(e.data.slice(1)).list) } catch { /* not a list */ } }; s.onerror = () => { }; s.onclose = () => { if (done) return; if (lost++) on(null); t = setTimeout(go, lost > 1 ? 2500 : 50) } }; go(); return () => { done = true; clearTimeout(t); s?.close() } }
 /** on: { hi(id, here), in(id), out(id), over(why, again: coming in anew by the same code makes sense), text(from, object), bytes(from, buffer, offset) }
